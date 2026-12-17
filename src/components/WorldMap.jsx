@@ -1,33 +1,76 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { geoEqualEarth, geoPath, geoGraticule10 } from "d3-geo";
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, zoomTransform } from "d3-zoom";
 import "d3-transition";
-import { feature, mesh } from "topojson-client";
-import world from "world-atlas/countries-110m.json";
-import "./WorldMap.css";
+import Box from "@mui/material/Box";
+import IconButton from "@mui/material/IconButton";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { styled } from "@mui/material/styles";
+import Add from "@mui/icons-material/Add";
+import Remove from "@mui/icons-material/Remove";
+import RestartAlt from "@mui/icons-material/RestartAlt";
+import { MAP_HEIGHT, MAP_WIDTH, projection } from "../utils/worldGeometry";
+import BaseMap from "./BaseMap";
 
 /**
  * @typedef {import("../store/types").CityGroup} CityGroup
  */
 
-// Internal SVG coordinate space. The svg scales to its container through the
-// viewBox, so these never change at runtime.
-const MAP_WIDTH = 960;
-
-const sphere = { type: "Sphere" };
-const projection = geoEqualEarth().fitWidth(MAP_WIDTH, sphere);
-const path = geoPath(projection);
-const MAP_HEIGHT = Math.ceil(path.bounds(sphere)[1][1]);
-
-// Static geometry, computed once at module load.
-const SPHERE_PATH = path(sphere);
-const GRATICULE_PATH = path(geoGraticule10());
-const LAND_PATH = path(feature(world, world.objects.countries));
-const BORDER_PATH = path(mesh(world, world.objects.countries, (a, b) => a !== b));
-
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 32;
+
+const Svg = styled("svg")(({ theme: { palette } }) => ({
+    display: "block",
+    width: "100%",
+    height: "100%",
+    // d3-zoom owns all gestures here: single-finger pan + pinch zoom.
+    touchAction: "none",
+    cursor: "grab",
+    userSelect: "none",
+    WebkitTapHighlightColor: "transparent",
+    "&:active": { cursor: "grabbing" },
+    "& .map-marker": { cursor: "pointer" },
+    "& .marker-hit": { fill: "transparent" },
+    "& .marker-dot": { fill: palette.primary.main, stroke: palette.background.default },
+    "& .upcoming .marker-dot": { fill: palette.map.upcoming },
+    "& .selected .marker-dot, & .map-marker:hover .marker-dot": { stroke: palette.text.primary },
+    "& .marker-count": {
+        fill: palette.primary.contrastText,
+        fontWeight: 700,
+        textAnchor: "middle",
+        pointerEvents: "none",
+    },
+}));
+
+/** One of the buttons over the map's corner. */
+function MapButton({ label, onClick, children }) {
+    return (
+        <IconButton
+            onClick={onClick}
+            aria-label={label}
+            title={label}
+            sx={{
+                bgcolor: "background.paper",
+                border: 1,
+                borderColor: "divider",
+                borderRadius: 1,
+                "&:hover": { bgcolor: "background.paper", borderColor: "primary.main" },
+            }}
+        >
+            {children}
+        </IconButton>
+    );
+}
+
+/** A dot in the colour of a kind of marker, and what it stands for. */
+function LegendItem({ color, children }) {
+    return (
+        <Box component="span" sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+            <Box component="span" sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: color }} />
+            {children}
+        </Box>
+    );
+}
 
 /**
  * The interactive Equal Earth world map. Renders one marker per city group;
@@ -48,7 +91,8 @@ export default function WorldMap({ groups, selectedKey, onSelect }) {
     const zoomRef = useRef(null);
     const [transform, setTransform] = useState(zoomIdentity);
     const [aspect, setAspect] = useState(MAP_WIDTH / MAP_HEIGHT);
-    const [isMobile, setIsMobile] = useState(false);
+    const isPhone = useMediaQuery("(max-width: 600px)");
+    const isTouch = useMediaQuery("(pointer: coarse)");
 
     // View box matching the container aspect while always containing the
     // whole world at zoom 1 (slack goes to whichever axis has room).
@@ -72,16 +116,6 @@ export default function WorldMap({ groups, selectedKey, onSelect }) {
         });
         observer.observe(containerRef.current);
         return () => observer.disconnect();
-    }, []);
-
-    // Track the site's mobile breakpoint (guarded for jsdom).
-    useEffect(() => {
-        if (typeof window.matchMedia !== "function") return undefined;
-        const mediaQuery = window.matchMedia("(max-width: 600px)");
-        const update = () => setIsMobile(mediaQuery.matches);
-        update();
-        mediaQuery.addEventListener?.("change", update);
-        return () => mediaQuery.removeEventListener?.("change", update);
     }, []);
 
     useEffect(() => {
@@ -160,23 +194,13 @@ export default function WorldMap({ groups, selectedKey, onSelect }) {
     // sublinear power instead lets them GROW on screen as you zoom in
     // (screen radius = base * k^(1 - exponent)). Phones get a smaller
     // exponent - faster growth - because fingers need bigger targets.
-    const markerScale = Math.pow(k, isMobile ? 0.6 : 0.8);
+    const markerScale = Math.pow(k, isPhone ? 0.6 : 0.8);
 
     return (
-        <div className="world-map" ref={containerRef}>
-            <svg
-                ref={svgRef}
-                className="world-map-svg"
-                viewBox={`0 0 ${viewW} ${viewH}`}
-                preserveAspectRatio="xMidYMid meet"
-                role="img"
-                aria-label="World map of events"
-            >
+        <Box ref={containerRef} sx={{ position: "relative", width: "100%", height: "100%", overflow: "hidden" }}>
+            <Svg ref={svgRef} viewBox={`0 0 ${viewW} ${viewH}`} role="img" aria-label="World map of events">
                 <g transform={transform.toString()}>
-                    <path className="map-sphere" d={SPHERE_PATH} onClick={() => onSelect(null)} />
-                    <path className="map-graticule" d={GRATICULE_PATH} />
-                    <path className="map-land" d={LAND_PATH} onClick={() => onSelect(null)} />
-                    <path className="map-borders" d={BORDER_PATH} />
+                    <BaseMap onClick={() => onSelect(null)} />
                     {groups.map((group) => {
                         const [x, y] = projection([group.longitude, group.latitude]);
                         const selected = group.key === selectedKey;
@@ -191,8 +215,8 @@ export default function WorldMap({ groups, selectedKey, onSelect }) {
                                 onClick={() => onSelect(selected ? null : group.key)}
                             >
                                 <title>{label}</title>
-                                {/* Oversized invisible hit area for touch */}
-                                <circle className="marker-hit" r={22 / markerScale} />
+                                {/* Invisible area that also takes clicks: a bit of slack for a mouse, more for a finger */}
+                                <circle className="marker-hit" r={(isTouch ? 22 : 12) / markerScale} />
                                 <circle
                                     className="marker-dot"
                                     r={(selected ? 10.5 : 8.5) / markerScale}
@@ -207,26 +231,32 @@ export default function WorldMap({ groups, selectedKey, onSelect }) {
                         );
                     })}
                 </g>
-            </svg>
-            <div className="map-zoom-controls">
-                <button className="map-zoom-btn" onClick={() => zoomBy(1.7)} aria-label="Zoom in">
-                    +
-                </button>
-                <button className="map-zoom-btn" onClick={() => zoomBy(1 / 1.7)} aria-label="Zoom out">
-                    −
-                </button>
-                <button className="map-zoom-btn map-zoom-reset" onClick={resetZoom} aria-label="Reset view">
-                    ⟲
-                </button>
-            </div>
-            <div className="map-legend">
-                <span className="map-legend-item">
-                    <span className="map-legend-dot visited" /> Visited
-                </span>
-                <span className="map-legend-item">
-                    <span className="map-legend-dot upcoming" /> Upcoming
-                </span>
-            </div>
-        </div>
+            </Svg>
+            <Box sx={{ position: "absolute", top: 12, right: 12, display: "flex", flexDirection: "column", gap: 0.75 }}>
+                <MapButton label="Zoom in" onClick={() => zoomBy(1.7)}>
+                    <Add />
+                </MapButton>
+                <MapButton label="Zoom out" onClick={() => zoomBy(1 / 1.7)}>
+                    <Remove />
+                </MapButton>
+                <MapButton label="Reset view" onClick={resetZoom}>
+                    <RestartAlt />
+                </MapButton>
+            </Box>
+            <Box
+                sx={{
+                    position: "absolute",
+                    left: 12,
+                    bottom: 12,
+                    display: "flex",
+                    gap: 2,
+                    typography: "body2",
+                    pointerEvents: "none",
+                }}
+            >
+                <LegendItem color="primary.main">Visited</LegendItem>
+                <LegendItem color="map.upcoming">Upcoming</LegendItem>
+            </Box>
+        </Box>
     );
 }

@@ -1,4 +1,15 @@
+import Box from "@mui/material/Box";
+import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import Close from "@mui/icons-material/Close";
+import DeleteOutlined from "@mui/icons-material/DeleteOutlined";
+import Undo from "@mui/icons-material/Undo";
+import { checkerboard } from "../theme";
 import { PLATFORMS, detectPlatform } from "../utils/dataLoader";
+import SelectInput from "./SelectInput";
+import TextInput from "./TextInput";
 
 /**
  * @typedef {Object} MediaDraft a media row being edited in a suggestion form
@@ -32,44 +43,67 @@ export default function MediaList({ items, onChange, onRemove, mode = "new", dis
     if (items.length === 0) return null;
 
     return (
-        <div className="suggestion-media-list">
+        <Stack spacing={2} divider={<Divider flexItem />}>
             {items.map((item) => {
                 const label = item.description || item.fileName || item.source || item.media_id || "media";
                 const isDeleted = !!item.deleted;
+                const isLink = item.kind === "link";
+
+                /** Everything a field needs apart from its width. */
+                const field = (key, name, text, maxLength = 500) => ({
+                    id: `${key}-${item.uid}`,
+                    label: text,
+                    size: "small",
+                    value: item[key],
+                    disabled,
+                    inputProps: { maxLength, "aria-label": `${name} for ${label}` },
+                    onChange: (e) => onChange(item.uid, { [key]: e.target.value }),
+                });
+
+                let removeLabel = `Remove ${label}`;
+                let RemoveIcon = Close;
+                if (mode === "existing") {
+                    removeLabel = isDeleted ? `Undo deletion of ${label}` : `Mark ${label} for deletion`;
+                    RemoveIcon = isDeleted ? Undo : DeleteOutlined;
+                }
+
                 return (
-                    <div key={item.uid} className={`suggestion-media-row ${isDeleted ? "marked-deleted" : ""}`}>
-                        {item.kind === "upload" ? (
-                            <div className="suggestion-image-row-thumb">
-                                {item.previewUrl && <img src={item.previewUrl} alt="" loading="lazy" />}
-                            </div>
-                        ) : (
-                            <div className="suggestion-media-row-kind">Link</div>
+                    <Box key={item.uid} sx={{ display: "flex", alignItems: "flex-start", gap: 1.5 }}>
+                        {!isLink && (
+                            <Box
+                                component="img"
+                                src={item.previewUrl ?? undefined}
+                                alt=""
+                                loading="lazy"
+                                sx={[
+                                    checkerboard(14),
+                                    {
+                                        width: 64,
+                                        height: 64,
+                                        flexShrink: 0,
+                                        borderRadius: 1,
+                                        objectFit: "contain",
+                                        opacity: isDeleted ? 0.5 : 1,
+                                    },
+                                ]}
+                            />
                         )}
 
                         {isDeleted ? (
-                            <span className="suggestion-image-row-deleted-label">Will request deletion</span>
+                            <Box sx={{ flex: 1, minWidth: 0, py: 0.5 }}>
+                                <Typography variant="body2" noWrap sx={{ color: "text.secondary" }}>
+                                    {label}
+                                </Typography>
+                                <Typography variant="body2" sx={{ color: "error.main" }}>
+                                    Will request deletion
+                                </Typography>
+                            </Box>
                         ) : (
-                            <div className="suggestion-media-row-fields">
-                                {item.kind === "link" && (
-                                    <>
-                                        <select
-                                            className={`suggestion-image-row-type ${item.platform ? "" : "is-empty"}`}
-                                            value={item.platform}
-                                            onChange={(e) => onChange(item.uid, { platform: e.target.value })}
-                                            disabled={disabled}
-                                            aria-label={`Platform for ${label}`}
-                                        >
-                                            <option value="">Platform</option>
-                                            {PLATFORMS.map((platform) => (
-                                                <option key={platform} value={platform}>
-                                                    {platform}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <input
-                                            className="suggestion-image-row-source"
-                                            type="text"
-                                            value={item.source}
+                            <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0 }}>
+                                {isLink && (
+                                    <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 1.5 }}>
+                                        <TextInput
+                                            {...field("source", "Link", "Link")}
                                             // Filling the URL picks the platform for the user, but only
                                             // while they have not chosen one themselves.
                                             onChange={(e) =>
@@ -78,57 +112,41 @@ export default function MediaList({ items, onChange, onRemove, mode = "new", dis
                                                     platform: item.platform || detectPlatform(e.target.value),
                                                 })
                                             }
-                                            placeholder="https://www.youtube.com/watch?v=…"
-                                            maxLength={500}
-                                            disabled={disabled}
-                                            aria-label={`Link for ${label}`}
                                         />
-                                    </>
+                                        <SelectInput
+                                            {...field("platform", "Platform", "Platform")}
+                                            inputProps={{ "aria-label": `Platform for ${label}` }}
+                                            sx={{ width: { sm: 150 }, flexShrink: 0 }}
+                                        >
+                                            <option value="">-Pick one-</option>
+                                            {PLATFORMS.map((platform) => (
+                                                <option key={platform} value={platform}>
+                                                    {platform}
+                                                </option>
+                                            ))}
+                                        </SelectInput>
+                                    </Box>
                                 )}
-                                <input
-                                    className="suggestion-image-row-source"
-                                    type="text"
-                                    value={item.description}
-                                    onChange={(e) => onChange(item.uid, { description: e.target.value })}
-                                    placeholder="Description (what is this?)"
-                                    maxLength={500}
-                                    disabled={disabled}
-                                    aria-label={`Description for ${label}`}
-                                />
-                                {item.kind === "upload" && (
-                                    <input
-                                        className="suggestion-image-row-source"
-                                        type="text"
-                                        value={item.credit}
-                                        onChange={(e) => onChange(item.uid, { credit: e.target.value })}
-                                        placeholder="Credit (link or @artist)"
-                                        maxLength={500}
-                                        disabled={disabled}
-                                        aria-label={`Credit for ${label}`}
-                                    />
+                                <TextInput {...field("description", "Description", "Description")} />
+                                {!isLink && (
+                                    <TextInput {...field("credit", "Credit", "Credit")} placeholder="Link or @artist" />
                                 )}
-                            </div>
+                            </Stack>
                         )}
 
-                        <button
-                            type="button"
-                            className="suggestion-image-row-remove"
+                        <IconButton
+                            size="small"
                             onClick={() => onRemove(item.uid)}
                             disabled={disabled}
-                            title={mode === "existing" && isDeleted ? "Undo deletion" : undefined}
-                            aria-label={
-                                mode === "existing"
-                                    ? isDeleted
-                                        ? `Undo deletion of ${label}`
-                                        : `Mark ${label} for deletion`
-                                    : `Remove ${label}`
-                            }
+                            aria-label={removeLabel}
+                            title={removeLabel}
+                            sx={{ mt: 0.5 }}
                         >
-                            {isDeleted ? "↺" : "×"}
-                        </button>
-                    </div>
+                            <RemoveIcon fontSize="small" />
+                        </IconButton>
+                    </Box>
                 );
             })}
-        </div>
+        </Stack>
     );
 }

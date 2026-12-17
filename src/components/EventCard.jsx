@@ -1,12 +1,22 @@
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Typography from "@mui/material/Typography";
+import { styled } from "@mui/material/styles";
+import { imageButton } from "../theme";
 import { formatEventDate, headingMediaItem } from "../utils/dataLoader";
-import ImageModal from "./ImageModal";
-import "./EventCard.css";
+import { lazyPage } from "../utils/lazyPage";
+import Thumb from "./Thumb";
+
+// Most visitors only use the map, so the viewer isn't in the first download.
+const ImageModal = lazyPage(() => import("./ImageModal"));
 
 /**
  * @typedef {import("../store/types").EventData} EventData
  */
+
+const ImageButton = styled("button")(imageButton);
 
 /**
  * EventCard shows one event in the list under the map. Clicking the image
@@ -22,65 +32,51 @@ export default function EventCard({ event, onShowOnMap }) {
     const heading = useMemo(() => headingMediaItem(event), [event]);
 
     return (
-        <article id={`event-${event.event_id}`} className="event-card glass-panel">
-            <div className="event-card-media">
-                {event.urlWebp && (
-                    <button
-                        type="button"
-                        className="event-card-image-btn"
-                        onClick={() => setModalOpen(true)}
-                        aria-label={`View image for ${event.event_name}`}
-                    >
-                        <img
-                            src={event.urlWebp}
-                            alt={event.event_name}
-                            className="event-card-image"
-                            loading="lazy"
-                            onError={(e) => {
-                                const placeholder = e.target
-                                    .closest(".event-card-media")
-                                    .querySelector(".event-card-placeholder");
-                                e.target.closest(".event-card-image-btn").style.display = "none";
-                                placeholder.style.display = "flex";
-                            }}
-                        />
-                    </button>
-                )}
-                <div className="event-card-placeholder" style={{ display: event.urlWebp ? "none" : "flex" }}>
-                    <span>{event.event_name.charAt(0)}</span>
-                </div>
-                <span className={`event-card-date ${isUpcoming ? "upcoming" : "visited"}`}>
-                    {isUpcoming ? "Upcoming · " : ""}
-                    {formatEventDate(event.dateValue)}
-                </span>
-            </div>
-            <div className="event-card-body">
-                <h3 className="event-card-name">{event.event_name}</h3>
-                {event.eventTypes.length > 0 && (
-                    <div className="event-card-types">
-                        {event.eventTypes.map((type) => (
-                            <span key={type} className="event-card-type-chip">
-                                {type}
-                            </span>
-                        ))}
-                    </div>
-                )}
-                {event.place && <p className="event-card-venue">{event.place}</p>}
-                <p className="event-card-location">
-                    {event.city}, {event.country}
-                </p>
-            </div>
-            <div className="event-card-actions">
-                <button className="event-card-map-btn" onClick={onShowOnMap}>
-                    Show on map
-                </button>
-                <Link className="event-card-view" to={`/view/${event.event_id}`}>
-                    View details
-                </Link>
-            </div>
-            {modalOpen && heading && (
-                <ImageModal items={[heading]} selectedIndex={0} onClose={() => setModalOpen(false)} />
+        <Box
+            component="article"
+            id={`event-${event.event_id}`}
+            sx={{ display: "flex", flexDirection: "column", minWidth: 0, overflowWrap: "anywhere" }}
+        >
+            {event.urlWebp ? (
+                <ImageButton
+                    type="button"
+                    onClick={() => setModalOpen(true)}
+                    aria-label={`View image for ${event.event_name}`}
+                >
+                    <Thumb src={event.urlWebp} name={event.event_name} />
+                </ImageButton>
+            ) : (
+                <Thumb name={event.event_name} />
             )}
-        </article>
+
+            <Typography variant="h6" component="h3" sx={{ mt: 1.5, lineHeight: 1.3 }}>
+                {event.event_name}
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 0.5, color: isUpcoming ? "warning.main" : "text.primary" }}>
+                {isUpcoming && "Upcoming, "}
+                {formatEventDate(event.dateValue)}
+            </Typography>
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                {event.eventTypes.join(", ")}
+            </Typography>
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                {[event.place, event.city, event.country].filter(Boolean).join(", ")}
+            </Typography>
+
+            <Box sx={{ display: "flex", gap: 1, mt: "auto", pt: 1, ml: -0.625 }}>
+                <Button component={Link} to={`/view/${event.event_id}`} size="small">
+                    View details
+                </Button>
+                <Button onClick={onShowOnMap} size="small">
+                    Show on map
+                </Button>
+            </Box>
+
+            {modalOpen && heading && (
+                <Suspense fallback={null}>
+                    <ImageModal items={[heading]} selectedIndex={0} onClose={() => setModalOpen(false)} />
+                </Suspense>
+            )}
+        </Box>
     );
 }

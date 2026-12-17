@@ -1,50 +1,45 @@
-import { useState, useRef, useEffect } from "react";
+import { Suspense, lazy, useState } from "react";
 import { Link } from "react-router-dom";
-import "./SuggestionsDropdown.css";
+import Button from "@mui/material/Button";
+import KeyboardArrowDown from "@mui/icons-material/KeyboardArrowDown";
+
+const HeaderMenu = lazy(() => import("./HeaderMenu"));
+
+const BUTTON_ID = "suggestions-button";
+const MENU_ID = "suggestions-menu";
 
 export default function SuggestionsDropdown() {
-    const [isOpen, setIsOpen] = useState(false);
-    const dropdownRef = useRef(null);
+    const [anchorEl, setAnchorEl] = useState(null);
+    const open = Boolean(anchorEl);
 
-    useEffect(() => {
-        const handleClickOutside = (event) => {
-            if (dropdownRef.current && !dropdownRef.current.contains(event.target)) {
-                setIsOpen(false);
-            }
-        };
-
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => {
-            document.removeEventListener("mousedown", handleClickOutside);
-        };
-    }, []);
-
-    const close = () => setIsOpen(false);
+    const items = [
+        { to: "/add", primary: "New Event" },
+        { to: "/suggestion", primary: "General Suggestion" },
+        { to: "/my-suggestions", primary: "My Suggestions" },
+    ].map((item) => ({ key: item.to, component: Link, ...item }));
 
     return (
-        <div className="suggestions-dropdown" ref={dropdownRef}>
-            <button
-                className={`nav-link suggestions-btn ${isOpen ? "active" : ""}`}
-                onClick={() => setIsOpen(!isOpen)}
-                aria-expanded={isOpen}
+        <>
+            <Button
+                id={BUTTON_ID}
+                color="inherit"
+                endIcon={<KeyboardArrowDown />}
+                aria-haspopup="true"
+                aria-controls={open ? MENU_ID : undefined}
+                aria-expanded={open}
+                onClick={(event) => setAnchorEl(event.currentTarget)}
             >
-                <span className="suggestions-label-full">Suggestions</span>
-                <span className="suggestions-label-short">New</span>
-                <span className="dropdown-arrow">{isOpen ? "▲" : "▼"}</span>
-            </button>
-            {isOpen && (
-                <div className="dropdown-menu glass-panel">
-                    <Link to="/add" onClick={close} className="dropdown-item">
-                        <span>New Event</span>
-                    </Link>
-                    <Link to="/suggestion" onClick={close} className="dropdown-item">
-                        <span>General Suggestion</span>
-                    </Link>
-                    <Link to="/my-suggestions" onClick={close} className="dropdown-item">
-                        <span>My Suggestions</span>
-                    </Link>
-                </div>
-            )}
-        </div>
+                Suggestions
+            </Button>
+            <Suspense fallback={null}>
+                <HeaderMenu
+                    id={MENU_ID}
+                    labelledBy={BUTTON_ID}
+                    anchorEl={anchorEl}
+                    onClose={() => setAnchorEl(null)}
+                    items={items}
+                />
+            </Suspense>
+        </>
     );
 }

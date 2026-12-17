@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
+import AppTheme from "../components/AppTheme";
 import Animate from "./Animate";
 
 beforeEach(() => {
@@ -43,9 +44,11 @@ const events = [
     makeEvent("third-2025", "Third Con", new Date(2025, 2, 20).getTime()),
 ];
 
+const renderAnimate = (data = events) => render(<Animate data={data} />, { wrapper: AppTheme });
+
 describe("Animate", () => {
     it("starts paused on the first event", () => {
-        render(<Animate data={events} />);
+        renderAnimate();
         expect(screen.getByRole("heading", { name: "First Con" })).toBeInTheDocument();
         expect(screen.getByText(/1 \/ 3/)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
@@ -54,7 +57,7 @@ describe("Animate", () => {
     });
 
     it("advances on the timer and stops after the last event", () => {
-        const { container } = render(<Animate data={events} />);
+        const { container } = renderAnimate();
         fireEvent.click(screen.getByRole("button", { name: "Play" }));
         act(() => vi.advanceTimersByTime(2000));
         expect(screen.getByRole("heading", { name: "Second Con" })).toBeInTheDocument();
@@ -70,7 +73,7 @@ describe("Animate", () => {
     });
 
     it("pause stops the clock; play resumes", () => {
-        render(<Animate data={events} />);
+        renderAnimate();
         fireEvent.click(screen.getByRole("button", { name: "Play" }));
         fireEvent.click(screen.getByRole("button", { name: "Pause" }));
         act(() => vi.advanceTimersByTime(10000));
@@ -82,7 +85,7 @@ describe("Animate", () => {
     });
 
     it("doubles the pace at 2× speed", () => {
-        render(<Animate data={events} />);
+        renderAnimate();
         fireEvent.click(screen.getByRole("button", { name: "2×" }));
         fireEvent.click(screen.getByRole("button", { name: "Play" }));
         act(() => vi.advanceTimersByTime(1000));
@@ -90,14 +93,14 @@ describe("Animate", () => {
     });
 
     it("scrubs to any point in the timeline", () => {
-        render(<Animate data={events} />);
+        renderAnimate();
         fireEvent.change(screen.getByLabelText("Timeline position"), { target: { value: "2" } });
         expect(screen.getByRole("heading", { name: "Third Con" })).toBeInTheDocument();
         expect(screen.getByText(/3 \/ 3/)).toBeInTheDocument();
     });
 
     it("restart returns to the first event and plays", () => {
-        render(<Animate data={events} />);
+        renderAnimate();
         fireEvent.change(screen.getByLabelText("Timeline position"), { target: { value: "2" } });
         fireEvent.click(screen.getByRole("button", { name: "Restart" }));
         expect(screen.getByRole("heading", { name: "First Con" })).toBeInTheDocument();
@@ -105,21 +108,24 @@ describe("Animate", () => {
     });
 
     it("opens the image modal for events with an image", () => {
-        render(<Animate data={events} />);
+        renderAnimate();
         fireEvent.change(screen.getByLabelText("Timeline position"), { target: { value: "1" } });
         fireEvent.click(screen.getByRole("button", { name: "View image for Second Con" }));
         expect(screen.getByRole("button", { name: /Download Original/ })).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: /Credit/ })).toHaveAttribute("href", "https://x.com/artist/status/9");
+        expect(screen.getByRole("link", { name: "x.com/artist/status/9" })).toHaveAttribute(
+            "href",
+            "https://x.com/artist/status/9",
+        );
     });
 
     it("shows a placeholder instead of an image button for imageless events", () => {
-        render(<Animate data={events} />);
+        renderAnimate();
         expect(screen.queryByRole("button", { name: "View image for First Con" })).not.toBeInTheDocument();
-        expect(document.querySelector(".animate-detail-placeholder")).toBeInTheDocument();
+        expect(screen.getByText("F")).toBeInTheDocument(); // its first letter, where the image would be
     });
 
     it("renders an empty state without events", () => {
-        render(<Animate data={[]} />);
+        renderAnimate([]);
         expect(screen.getByText(/No events to play yet/)).toBeInTheDocument();
     });
 });

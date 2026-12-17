@@ -34,12 +34,27 @@ export default defineConfig(() => {
             manifest: false,
             target: "esnext",
             outDir: "dist/doki-world-tour", // should be the same as base
-            rollupOptions: {
+            rolldownOptions: {
                 output: {
-                    manualChunks: (id) => {
-                        if (id.includes("node_modules")) {
-                            return "vendor";
-                        }
+                    codeSplitting: {
+                        // Libraries needed on first load. "$initial" keeps the ones only the lazy-loaded pages
+                        // and menus use out of these chunks. React and the map's shapes are apart so updating
+                        // MUI doesn't make visitors download them again.
+                        groups: [
+                            {
+                                name: "react",
+                                test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+                                tags: ["$initial"],
+                                priority: 1,
+                            },
+                            {
+                                name: "map",
+                                test: /node_modules[\\/](d3-|internmap|topojson-client|world-atlas)/,
+                                tags: ["$initial"],
+                                priority: 1,
+                            },
+                            { name: "vendor", test: /node_modules/, tags: ["$initial"] },
+                        ],
                     },
                 },
             },

@@ -64,7 +64,7 @@ describe("SuggestionStatus", () => {
 
         renderPage();
 
-        await waitFor(() => expect(screen.getByText("approved")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Approved")).toBeInTheDocument());
         expect(fetchSuggestionStatuses).toHaveBeenCalledTimes(1);
         expect(fetchSuggestionStatuses).toHaveBeenCalledWith(["sug_alpha", "sug_gone"]);
 
@@ -79,7 +79,7 @@ describe("SuggestionStatus", () => {
         expect(screen.getByText(/Going live soon/)).toBeInTheDocument();
 
         // not_found row is rendered, not silently dropped
-        expect(screen.getByText("not found")).toBeInTheDocument();
+        expect(screen.getByText("Not found")).toBeInTheDocument();
         expect(
             screen.getByText(/removed by an admin, belong to another site, or the id is invalid/i),
         ).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe("SuggestionStatus", () => {
         fireEvent.change(screen.getByLabelText(/Track another suggestion/i), { target: { value: "sug_manual" } });
         fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
-        await waitFor(() => expect(screen.getByText("pending")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Pending")).toBeInTheDocument());
         expect(fetchSuggestionStatuses).toHaveBeenCalledTimes(1);
         expect(fetchSuggestionStatuses).toHaveBeenCalledWith(["sug_manual"]);
         expect(screen.getByText("sug_manual")).toBeInTheDocument();
@@ -162,11 +162,11 @@ describe("SuggestionStatus", () => {
         });
 
         renderPage();
-        await waitFor(() => expect(screen.getByText("pending")).toBeInTheDocument());
+        await waitFor(() => expect(screen.getByText("Pending")).toBeInTheDocument());
 
         fireEvent.click(screen.getByRole("button", { name: "Remove sug_alpha from this list" }));
 
-        expect(screen.queryByText("pending")).not.toBeInTheDocument();
+        expect(screen.queryByText("Pending")).not.toBeInTheDocument();
         expect(screen.getByText(/No saved suggestions yet/i)).toBeInTheDocument();
         expect(fetchSuggestionStatuses).toHaveBeenCalledTimes(1);
         expect(JSON.parse(localStorage.getItem(STORAGE_KEY))).toEqual([]);

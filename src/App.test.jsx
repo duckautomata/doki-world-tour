@@ -47,8 +47,8 @@ describe("App", () => {
         expect(screen.queryByRole("link", { name: "Doki's World Tour" })).not.toBeInTheDocument();
 
         fireEvent.click(trigger());
-        const menu = screen.getByRole("navigation", { name: "Sites" });
-        const links = within(menu).getAllByRole("link");
+        const menu = await screen.findByRole("menu", { name: "Site menu" });
+        const links = within(menu).getAllByRole("menuitem");
 
         expect(links).toHaveLength(1);
         expect(links[0]).toHaveAccessibleName("All my sites");

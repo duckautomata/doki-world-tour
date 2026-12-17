@@ -1,55 +1,31 @@
-import { useState, useEffect } from "react";
-import "./ScrollToTop.css";
+import { useEffect, useState } from "react";
+import Box from "@mui/material/Box";
+import IconButton from "@mui/material/IconButton";
+import ArrowUpward from "@mui/icons-material/ArrowUpward";
 
+/** Header button that shows once the page is scrolled down. Its space is kept, so the links beside it don't move. */
 export default function ScrollToTop() {
     const [isVisible, setIsVisible] = useState(false);
 
-    // Show button when page is scrolled down
-    const toggleVisibility = () => {
-        if (window.scrollY > 300) {
-            setIsVisible(true);
-        } else {
-            setIsVisible(false);
-        }
-    };
-
-    // Scroll to top smoothly
-    const scrollToTop = () => {
-        window.scrollTo({
-            top: 0,
-            behavior: "smooth",
-        });
-    };
-
     useEffect(() => {
-        window.addEventListener("scroll", toggleVisibility);
-        return () => window.removeEventListener("scroll", toggleVisibility);
+        const handleScroll = () => setIsVisible(window.scrollY > 300);
+        window.addEventListener("scroll", handleScroll, { passive: true });
+        return () => window.removeEventListener("scroll", handleScroll);
     }, []);
 
     return (
-        <div className="scroll-to-top">
+        <Box sx={{ width: 34, height: 34, flexShrink: 0 }}>
             {isVisible && (
-                <button
-                    onClick={scrollToTop}
-                    className="scroll-btn glass-panel"
+                <IconButton
+                    size="small"
                     aria-label="Scroll to top"
                     title="Scroll to top"
+                    onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                    sx={{ width: 34, height: 34 }}
                 >
-                    <svg
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    >
-                        <path d="M12 19V5M5 12l7-7 7 7" />
-                    </svg>
-                </button>
+                    <ArrowUpward fontSize="small" />
+                </IconButton>
             )}
-        </div>
+        </Box>
     );
 }

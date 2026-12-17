@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import Close from "@mui/icons-material/Close";
+import Page, { Loading } from "../components/Page";
+import TextInput from "../components/TextInput";
 import { fetchSuggestionStatuses } from "../utils/contentApi";
 import {
     isValidSuggestionId,
@@ -7,16 +17,22 @@ import {
     removeSuggestionId,
     saveSuggestionId,
 } from "../utils/suggestionIds";
+import { capitalize } from "../utils/textUtils";
 import { siteName } from "../config";
 import { LOG_ERROR } from "../utils/debug";
-import "./SuggestionForms.css";
-import "./SuggestionStatus.css";
 
 const STATUS_MEANINGS = {
     pending: "Waiting for review.",
     approved: "Accepted! The change is being worked on.",
     completed: "Done, the change is live on the site.",
     rejected: "Not accepted.",
+};
+
+const STATUS_COLORS = {
+    pending: "warning",
+    approved: "info",
+    completed: "success",
+    rejected: "error",
 };
 
 const KIND_LABELS = {
@@ -30,6 +46,85 @@ const formatDate = (iso) => {
     if (Number.isNaN(date.getTime())) return iso;
     return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 };
+
+/**
+ * One suggestion in the list.
+ * @param {object} props
+ * @param {string} props.id
+ * @param {object} [props.suggestion] - what the server returned for the id, once loaded
+ * @param {boolean} props.isMissing - the server doesn't know the id
+ * @param {boolean} props.loading
+ * @param {() => void} props.onRemove
+ */
+function SuggestionRow({ id, suggestion, isMissing, loading, onRemove }) {
+    let meaning = loading ? "Checking…" : "Status unavailable.";
+    if (suggestion) {
+        meaning = STATUS_MEANINGS[suggestion.status] ?? "";
+    } else if (isMissing) {
+        meaning = "It may have been removed by an admin, belong to another site, or the id is invalid.";
+    }
+
+    return (
+        <Box component="li" sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
+            <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                {(suggestion || isMissing) && (
+                    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mb: 1 }}>
+                        <Chip
+                            size="small"
+                            variant="outlined"
+                            color={STATUS_COLORS[suggestion?.status] ?? "default"}
+                            label={capitalize(suggestion?.status ?? "not found")}
+                        />
+                        {suggestion && (
+                            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                                {KIND_LABELS[suggestion.kind] ?? suggestion.kind}
+                            </Typography>
+                        )}
+                    </Box>
+                )}
+
+                {suggestion?.summary && (
+                    <Typography sx={{ fontWeight: 500, whiteSpace: "pre-wrap" }}>{suggestion.summary}</Typography>
+                )}
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                    {meaning}
+                </Typography>
+
+                {suggestion?.admin_context && (
+                    <Box sx={{ my: 1, pl: 1.5, borderLeft: 2, borderColor: "divider" }}>
+                        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                            Admin feedback
+                        </Typography>
+                        <Typography variant="body2" sx={{ whiteSpace: "pre-wrap" }}>
+                            {suggestion.admin_context}
+                        </Typography>
+                    </Box>
+                )}
+
+                <Typography variant="body2" sx={{ mt: 0.5, color: "text.secondary" }}>
+                    {suggestion && (
+                        <>
+                            Submitted {formatDate(suggestion.submitted_at)}
+                            {suggestion.updated_at !== suggestion.submitted_at && (
+                                <> · Updated {formatDate(suggestion.updated_at)}</>
+                            )}{" "}
+                            ·{" "}
+                        </>
+                    )}
+                    <code>{id}</code>
+                </Typography>
+            </Box>
+            <IconButton
+                size="small"
+                onClick={onRemove}
+                aria-label={`Remove ${id} from this list`}
+                title="Remove from this list (doesn't delete the suggestion)"
+            >
+                <Close fontSize="small" />
+            </IconButton>
+        </Box>
+    );
+}
 
 export default function SuggestionStatus() {
     const [entries, setEntries] = useState([]);
@@ -126,146 +221,76 @@ export default function SuggestionStatus() {
         refresh(entries.map((entry) => entry.id));
     };
 
+    const isFirstLoad = loading && Object.keys(statuses).length === 0;
+
     return (
-        <div className="suggestion-page">
-            <Link to="/" className="suggestion-back">
-                <span className="back-arrow">←</span> Back to Map
-            </Link>
-            <div className="suggestion-card glass-panel">
-                <div className="status-header">
-                    <div>
-                        <h1 className="suggestion-title">My Suggestions</h1>
-                        <p className="suggestion-subtitle">
-                            Suggestions you&apos;ve submitted from this device, with their review status and any admin
-                            feedback. Removing one here only clears it from this list, it stays with the admins.
-                        </p>
-                    </div>
-                    {entries.length > 0 && (
-                        <button
-                            type="button"
-                            className="suggestion-secondary-btn status-refresh-btn"
-                            onClick={handleRefresh}
-                            disabled={loading}
-                        >
-                            {loading ? "Refreshing…" : "Refresh"}
-                        </button>
-                    )}
-                </div>
+        <Page
+            back={{ to: "/", label: "Back to Map" }}
+            title="My Suggestions"
+            description="Suggestions sent from this device. Removing one only clears it from this list; the admins still have it."
+            action={
+                entries.length > 0 && (
+                    <Button onClick={handleRefresh} loading={loading} loadingPosition="start" sx={{ flexShrink: 0 }}>
+                        {loading ? "Refreshing…" : "Refresh"}
+                    </Button>
+                )
+            }
+        >
+            <Stack spacing={3}>
+                {error && <Alert severity="error">{error}</Alert>}
 
-                {error && <div className="suggestion-status error">{error}</div>}
+                {entries.length === 0 && !loading && <Typography>No saved suggestions yet.</Typography>}
 
-                {entries.length === 0 && !loading && (
-                    <div className="suggestion-status info">
-                        No saved suggestions yet. When you submit a suggestion, its reference id is saved here
-                        automatically, or paste an id below to track one from another device.
-                    </div>
+                {entries.length > 0 && isFirstLoad && <Loading>Checking suggestion statuses…</Loading>}
+
+                {entries.length > 0 && !isFirstLoad && (
+                    <Stack
+                        component="ul"
+                        spacing={2}
+                        divider={<Divider component="li" aria-hidden />}
+                        sx={{ m: 0, p: 0, listStyle: "none" }}
+                    >
+                        {entries.map(({ id }) => (
+                            <SuggestionRow
+                                key={id}
+                                id={id}
+                                suggestion={statuses[id]}
+                                isMissing={notFound.includes(id)}
+                                loading={loading}
+                                onRemove={() => handleRemove(id)}
+                            />
+                        ))}
+                    </Stack>
                 )}
 
-                {entries.length > 0 && loading && Object.keys(statuses).length === 0 && (
-                    <div className="suggestion-loading">Checking suggestion statuses…</div>
-                )}
-
-                <ul className="status-list">
-                    {entries.map((entry) => {
-                        const suggestion = statuses[entry.id];
-                        const isMissing = notFound.includes(entry.id);
-
-                        return (
-                            <li key={entry.id} className="status-row">
-                                <div className="status-row-header">
-                                    {suggestion && (
-                                        <span className={`status-pill ${suggestion.status}`}>{suggestion.status}</span>
-                                    )}
-                                    {isMissing && <span className="status-pill not-found">not found</span>}
-                                    {suggestion && (
-                                        <span className="status-kind">
-                                            {KIND_LABELS[suggestion.kind] ?? suggestion.kind}
-                                        </span>
-                                    )}
-                                    <button
-                                        type="button"
-                                        className="status-remove-btn"
-                                        onClick={() => handleRemove(entry.id)}
-                                        aria-label={`Remove ${entry.id} from this list`}
-                                        title="Remove from this list (doesn't delete the suggestion)"
-                                    >
-                                        ✕
-                                    </button>
-                                </div>
-
-                                {suggestion?.summary && <p className="status-summary">{suggestion.summary}</p>}
-
-                                {suggestion && (
-                                    <>
-                                        <p className="status-meaning">{STATUS_MEANINGS[suggestion.status] ?? ""}</p>
-                                        {suggestion.admin_context !== "" && (
-                                            <div className="status-feedback">
-                                                <span className="status-feedback-label">Admin feedback</span>
-                                                <p className="status-feedback-text">{suggestion.admin_context}</p>
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-
-                                {isMissing && (
-                                    <p className="status-meaning">
-                                        Not found, it may have been removed by an admin, belong to another site, or the
-                                        id is invalid. You can remove it from this list with the ✕ button.
-                                    </p>
-                                )}
-
-                                {!suggestion && !isMissing && (
-                                    <p className="status-meaning">{loading ? "Checking…" : "Status unavailable."}</p>
-                                )}
-
-                                <p className="status-dates">
-                                    {suggestion && (
-                                        <>
-                                            Submitted {formatDate(suggestion.submitted_at)}
-                                            {suggestion.updated_at !== suggestion.submitted_at && (
-                                                <> · Updated {formatDate(suggestion.updated_at)}</>
-                                            )}{" "}
-                                            ·{" "}
-                                        </>
-                                    )}
-                                    <code className="status-id">{entry.id}</code>
-                                </p>
-                            </li>
-                        );
-                    })}
-                </ul>
-
-                <form className="status-add-form" onSubmit={handleManualAdd}>
-                    <label className="suggestion-field-label" htmlFor="status-add-id">
-                        Track another suggestion{" "}
-                        <span className="suggestion-field-hint">
-                            (paste a reference id from another device. {siteName} suggestions only)
-                        </span>
-                    </label>
-                    <div className="status-add-row">
-                        <input
-                            id="status-add-id"
-                            className="suggestion-input"
-                            type="text"
-                            value={manualId}
-                            onChange={(e) => {
-                                setManualId(e.target.value);
-                                setManualError(null);
-                            }}
-                            placeholder="sug_…"
-                            maxLength={64}
-                        />
-                        <button
-                            type="submit"
-                            className="suggestion-submit-btn"
-                            disabled={manualId.trim().length === 0 || loading || adding}
-                        >
-                            {adding ? "Checking…" : "Add"}
-                        </button>
-                    </div>
-                    {manualError && <div className="suggestion-status error">{manualError}</div>}
-                </form>
-            </div>
-        </div>
+                <Box component="form" onSubmit={handleManualAdd} sx={{ display: "flex", gap: 1.5 }}>
+                    <TextInput
+                        id="status-add-id"
+                        label="Track another suggestion"
+                        helperText={
+                            manualError ??
+                            `The reference ID of a ${siteName} suggestion, such as one from another device`
+                        }
+                        error={!!manualError}
+                        value={manualId}
+                        onChange={(e) => {
+                            setManualId(e.target.value);
+                            setManualError(null);
+                        }}
+                        placeholder="sug_…"
+                        inputProps={{ maxLength: 64 }}
+                    />
+                    <Button
+                        type="submit"
+                        variant="contained"
+                        loading={adding}
+                        disabled={manualId.trim().length === 0 || loading}
+                        sx={{ height: 56, flexShrink: 0 }}
+                    >
+                        Add
+                    </Button>
+                </Box>
+            </Stack>
+        </Page>
     );
 }

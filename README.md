@@ -17,13 +17,14 @@ _Development_
 
 ### Tech Used
 
-- Node 22
+- Node 26
 - Vite to run locally
 - React19
+- Material UI (MUI)
 
 ### Running Locally
 
-1. Have Node 20 or later installed
+1. Have Node 26 or later installed
 2. Clone the repo locally
 3. Run `npm install` to install dependencies
 4. Run `npm run dev` and open the site it gives you. Or press `o` and enter to open the site.
