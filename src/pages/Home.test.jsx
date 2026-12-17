@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import AppTheme from "../components/AppTheme";
 import Home from "./Home";
 import { useAppStore } from "../store/store";
 
@@ -62,6 +63,7 @@ const renderHome = () =>
         <MemoryRouter>
             <Home data={events} />
         </MemoryRouter>,
+        { wrapper: AppTheme },
     );
 
 const openList = () => fireEvent.click(screen.getByRole("button", { name: /Show event list/ }));
@@ -84,17 +86,29 @@ describe("Home", () => {
         expect(screen.queryByText("Dokomi")).not.toBeInTheDocument();
     });
 
-    it("shows event type chips on cards", () => {
-        const { container } = renderHome();
+    it("shows each event's types and place on its card", () => {
+        renderHome();
         openList();
-        const chips = [...container.querySelectorAll(".event-card-type-chip")].map((c) => c.textContent);
-        expect(chips).toEqual(["Convention", "Concert", "Meet & Greet"]);
+        const [dokomi, rewind] = screen.getAllByRole("article");
+        expect(dokomi).toHaveTextContent("Convention");
+        expect(dokomi).toHaveTextContent("CCD Congress Center, Düsseldorf, Germany");
+        expect(rewind).toHaveTextContent("Concert, Meet & Greet");
+    });
+
+    it("marks events from today on as upcoming", () => {
+        vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 15) });
+        renderHome();
+        openList();
+        const [dokomi, rewind] = screen.getAllByRole("article");
+        expect(dokomi).not.toHaveTextContent("Upcoming");
+        expect(rewind).toHaveTextContent("Upcoming, Jul 4, 2026");
+        vi.useRealTimers();
     });
 
     it("filters the list by search text, including event types", () => {
         renderHome();
         openList();
-        fireEvent.change(screen.getByLabelText("Search events"), { target: { value: "concert" } });
+        fireEvent.change(screen.getByLabelText(/Search events/), { target: { value: "concert" } });
         expect(screen.getByText("Rewind Time")).toBeInTheDocument();
         expect(screen.queryByText("Dokomi")).not.toBeInTheDocument();
         expect(screen.getByText(/Showing 1 of 2 events/)).toBeInTheDocument();
@@ -103,7 +117,7 @@ describe("Home", () => {
     it("filters by event type with the dropdown", () => {
         renderHome();
         openList();
-        const select = screen.getByLabelText("Filter by event type");
+        const select = screen.getByLabelText("Event type");
         fireEvent.change(select, { target: { value: "Convention" } });
         expect(screen.getByText("Dokomi")).toBeInTheDocument();
         expect(screen.queryByText("Rewind Time")).not.toBeInTheDocument();
@@ -113,7 +127,7 @@ describe("Home", () => {
     it("filters by country with the dropdown", () => {
         renderHome();
         openList();
-        const select = screen.getByLabelText("Filter by country");
+        const select = screen.getByLabelText("Country");
         expect([...select.options].map((o) => o.textContent)).toEqual(["All countries", "Germany", "USA"]);
         fireEvent.change(select, { target: { value: "USA" } });
         expect(screen.getByText("Rewind Time")).toBeInTheDocument();
@@ -122,19 +136,19 @@ describe("Home", () => {
 
     it("clears every filter with Reset filters", () => {
         renderHome();
-        fireEvent.change(screen.getByLabelText("Filter by country"), { target: { value: "Germany" } });
-        fireEvent.change(screen.getByLabelText("Filter by event type"), { target: { value: "Convention" } });
+        fireEvent.change(screen.getByLabelText("Country"), { target: { value: "Germany" } });
+        fireEvent.change(screen.getByLabelText("Event type"), { target: { value: "Convention" } });
         expect(screen.getByText(/Showing 1 of 2 events/)).toBeInTheDocument();
         fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
         expect(screen.getByText(/Showing 2 of 2 events/)).toBeInTheDocument();
-        expect(screen.getByLabelText("Filter by country")).toHaveValue("");
-        expect(screen.getByLabelText("Filter by event type")).toHaveValue("");
+        expect(screen.getByLabelText("Country")).toHaveValue("");
+        expect(screen.getByLabelText("Event type")).toHaveValue("");
     });
 
     it("shows the empty state with an add link when nothing matches", () => {
         renderHome();
         openList();
-        fireEvent.change(screen.getByLabelText("Search events"), { target: { value: "zzz" } });
+        fireEvent.change(screen.getByLabelText(/Search events/), { target: { value: "zzz" } });
         expect(screen.getByText(/No events match/)).toBeInTheDocument();
         expect(screen.getByRole("link", { name: /Suggest it/ })).toHaveAttribute("href", "/add");
     });
@@ -155,17 +169,19 @@ describe("Home", () => {
         expect(screen.getAllByRole("link", { name: "View details" })[0]).toHaveAttribute("href", "/view/dokomi-2026");
     });
 
-    it("opens the image modal from a card image, showing its credit link", () => {
+    it("opens the image modal from a card image, showing its credit link", async () => {
         renderHome();
         openList();
         fireEvent.click(screen.getByRole("button", { name: "View image for Rewind Time" }));
-        expect(screen.getByRole("button", { name: /Download Original/ })).toBeInTheDocument();
-        expect(screen.getByRole("link", { name: /Credit/ })).toHaveAttribute(
+        expect(await screen.findByRole("button", { name: /Download Original/ })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "x.com/dokibird/status/123" })).toHaveAttribute(
             "href",
             "https://x.com/dokibird/status/123",
         );
         fireEvent.click(screen.getByRole("button", { name: "Close" }));
-        expect(screen.queryByRole("button", { name: /Download Original/ })).not.toBeInTheDocument();
+        await waitFor(() =>
+            expect(screen.queryByRole("button", { name: /Download Original/ })).not.toBeInTheDocument(),
+        );
     });
 
     it("has no image button on cards without an image", () => {
@@ -174,10 +190,11 @@ describe("Home", () => {
         expect(screen.queryByRole("button", { name: "View image for Dokomi" })).not.toBeInTheDocument();
     });
 
-    it("links the city sheet's View button to the event's view page", () => {
+    it("links each event in the city sheet to its view page", () => {
         const { container } = renderHome();
         // Tap the Düsseldorf marker (first group, list still collapsed).
         fireEvent.click(container.querySelector(".map-marker"));
-        expect(screen.getByRole("link", { name: "View Dokomi" })).toHaveAttribute("href", "/view/dokomi-2026");
+        const sheet = screen.getByRole("dialog", { name: "Events in Düsseldorf" });
+        expect(within(sheet).getByRole("link", { name: /Dokomi/ })).toHaveAttribute("href", "/view/dokomi-2026");
     });
 });

@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Stack from "@mui/material/Stack";
 import TurnstileWidget from "../components/TurnstileWidget";
 import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
 import ConfirmSubmitModal from "../components/ConfirmSubmitModal";
+import Page, { Loading } from "../components/Page";
+import SuggestionSent from "../components/SuggestionSent";
+import TextInput from "../components/TextInput";
 import { fetchPublicConfig, submitSuggestion } from "../utils/contentApi";
 import { saveSuggestionId } from "../utils/suggestionIds";
 import { LOG_ERROR } from "../utils/debug";
-import "./SuggestionForms.css";
+
+const BACK = { to: "/", label: "Back to Map" };
 
 export default function Suggestion() {
     const [cfg, setCfg] = useState(null);
@@ -15,10 +22,6 @@ export default function Suggestion() {
     const [subject, setSubject] = useState("");
     const [message, setMessage] = useState("");
 
-    // `null` = waiting on the widget; `""` = Turnstile disabled by the server
-    // (submit-ready immediately); any other string = an actual issued token.
-    // The page is submittable whenever this is non-null, so `=== null` is the
-    // canonical "still waiting" check.
     const [turnstileToken, setTurnstileToken] = useState(null);
     const turnstileResetRef = useRef(null);
 
@@ -36,25 +39,15 @@ export default function Suggestion() {
             });
     }, []);
 
-    // Server-controlled toggle. Default to enabled if the field is missing
-    // (older backend that doesn't return it yet) so we never accidentally
-    // bypass verification when we shouldn't.
-    const turnstileEnabled = cfg?.turnstile_enabled ?? true;
-
-    // When the server says Turnstile is off, the widget never mounts so it
-    // never emits onToken(""). Sync the token state here so submit gates open
-    // as soon as the page is interactive.
     useEffect(() => {
-        if (cfg && !turnstileEnabled) {
+        if (cfg && cfg.turnstile_enabled === false) {
             setTurnstileToken("");
         }
-    }, [cfg, turnstileEnabled]);
+    }, [cfg]);
 
     const canSubmit = message.trim().length > 0 && turnstileToken !== null && !busy;
     const isDirty = !success && (subject.trim().length > 0 || message.trim().length > 0);
 
-    // Validate and open the confirmation modal; nothing is sent until the
-    // user confirms.
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!canSubmit) return;
@@ -64,7 +57,7 @@ export default function Suggestion() {
 
     const performSubmit = async () => {
         setConfirmOpen(false);
-        if (!canSubmit) return; // re-check; state may have changed
+        if (!canSubmit) return;
         setError(null);
         setBusy("submitting");
         try {
@@ -92,52 +85,22 @@ export default function Suggestion() {
 
     if (cfgError) {
         return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Map
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <div className="suggestion-status error">Failed to load suggestion config: {cfgError}</div>
-                </div>
-            </div>
+            <Page back={BACK}>
+                <Alert severity="error">Failed to load suggestion config: {cfgError}</Alert>
+            </Page>
         );
     }
 
-    if (!cfg) {
-        return (
-            <div className="suggestion-page">
-                <div className="suggestion-loading">Loading suggestion form…</div>
-            </div>
-        );
-    }
+    if (!cfg) return <Loading>Loading suggestion form…</Loading>;
 
-    if (success) {
-        return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Map
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <h1 className="suggestion-title">Thanks!</h1>
-                    <p className="suggestion-subtitle">
-                        Your suggestion has been received. Reference ID: <code>{success.id}</code> (saved on this
-                        device, you can track it under My Suggestions).
-                    </p>
-                    <div className="suggestion-actions">
-                        <Link to="/my-suggestions" className="suggestion-submit-btn" style={{ textDecoration: "none" }}>
-                            View Status
-                        </Link>
-                        <Link to="/" className="suggestion-secondary-btn" style={{ textDecoration: "none" }}>
-                            Back to Map
-                        </Link>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    if (success) return <SuggestionSent id={success.id} back={BACK} />;
 
     return (
-        <div className="suggestion-page">
+        <Page
+            back={BACK}
+            title="General Suggestion"
+            description="Have feedback or an idea about Doki's World Tour? Send it here."
+        >
             <UnsavedChangesGuard when={isDirty} />
             <ConfirmSubmitModal
                 open={confirmOpen}
@@ -147,65 +110,50 @@ export default function Suggestion() {
                 onConfirm={performSubmit}
                 onCancel={() => setConfirmOpen(false)}
             />
-            <Link to="/" className="suggestion-back">
-                <span className="back-arrow">←</span> Back to Map
-            </Link>
-            <div className="suggestion-card glass-panel">
-                <h1 className="suggestion-title">General Suggestion</h1>
-                <p className="suggestion-subtitle">
-                    Have feedback or an idea about Doki&apos;s World Tour? Send it here.
-                </p>
 
-                <form className="suggestion-form" onSubmit={handleSubmit}>
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="suggestion-subject">
-                            Subject <span className="suggestion-field-hint">(optional)</span>
-                        </label>
-                        <input
-                            id="suggestion-subject"
-                            className="suggestion-input"
-                            type="text"
-                            value={subject}
-                            onChange={(e) => setSubject(e.target.value)}
-                            maxLength={200}
-                        />
-                    </div>
+            <Stack component="form" spacing={3} onSubmit={handleSubmit}>
+                <TextInput
+                    id="suggestion-subject"
+                    label="Subject (optional)"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    inputProps={{ maxLength: 200 }}
+                />
 
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="suggestion-message">
-                            Message <span className="suggestion-field-required">*</span>
-                        </label>
-                        <textarea
-                            id="suggestion-message"
-                            className="suggestion-textarea"
-                            value={message}
-                            onChange={(e) => setMessage(e.target.value)}
-                            required
-                            maxLength={5000}
-                        />
-                    </div>
+                <TextInput
+                    id="suggestion-message"
+                    label="Message"
+                    required
+                    multiline
+                    minRows={5}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    inputProps={{ maxLength: 5000 }}
+                />
 
-                    {turnstileEnabled && (
-                        <div className="suggestion-turnstile-block">
-                            <span className="suggestion-field-hint">Human verification:</span>
-                            <TurnstileWidget
-                                enabled={turnstileEnabled}
-                                siteKey={cfg.turnstile_site_key}
-                                onToken={setTurnstileToken}
-                                resetRef={turnstileResetRef}
-                            />
-                        </div>
-                    )}
+                {cfg.turnstile_enabled !== false && (
+                    <TurnstileWidget
+                        siteKey={cfg.turnstile_site_key}
+                        onToken={setTurnstileToken}
+                        resetRef={turnstileResetRef}
+                    />
+                )}
 
-                    {error && <div className="suggestion-status error">{error}</div>}
+                {error && <Alert severity="error">{error}</Alert>}
 
-                    <div className="suggestion-actions">
-                        <button type="submit" className="suggestion-submit-btn" disabled={!canSubmit}>
-                            {busy === "submitting" ? "Submitting…" : "Submit Suggestion"}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                <Box>
+                    <Button
+                        type="submit"
+                        variant="contained"
+                        size="large"
+                        loading={busy === "submitting"}
+                        loadingPosition="start"
+                        disabled={!canSubmit}
+                    >
+                        {busy === "submitting" ? "Submitting…" : "Submit Suggestion"}
+                    </Button>
+                </Box>
+            </Stack>
+        </Page>
     );
 }

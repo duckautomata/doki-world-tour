@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useBeforeUnload, useBlocker } from "react-router-dom";
-import "./UnsavedChangesGuard.css";
+import ConfirmSubmitModal from "./ConfirmSubmitModal";
 
 /**
  * Renders a confirmation modal when the user tries to navigate away (in-app or
@@ -32,25 +32,16 @@ export default function UnsavedChangesGuard({
         ),
     );
 
-    if (!blocker || blocker.state !== "blocked") return null;
-
-    const onStay = () => blocker.reset?.();
-    const onLeave = () => blocker.proceed?.();
-
     return (
-        <div className="unsaved-modal-overlay" role="dialog" aria-modal="true" onClick={onStay}>
-            <div className="unsaved-modal glass-panel" onClick={(e) => e.stopPropagation()}>
-                <h3 className="unsaved-modal-title">{title}</h3>
-                <p className="unsaved-modal-message">{message}</p>
-                <div className="unsaved-modal-actions">
-                    <button type="button" className="suggestion-secondary-btn" onClick={onStay}>
-                        Stay on page
-                    </button>
-                    <button type="button" className="suggestion-submit-btn danger" onClick={onLeave}>
-                        Discard &amp; leave
-                    </button>
-                </div>
-            </div>
-        </div>
+        <ConfirmSubmitModal
+            open={blocker.state === "blocked"}
+            title={title}
+            message={message}
+            cancelLabel="Stay on page"
+            confirmLabel="Discard & leave"
+            danger
+            onCancel={() => blocker.reset?.()}
+            onConfirm={() => blocker.proceed?.()}
+        />
     );
 }

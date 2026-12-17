@@ -69,13 +69,8 @@ export interface FilterSlice {
     setShowList: (show: boolean) => void;
 }
 
-export interface SettingsSlice {
-    theme: "light" | "system" | "dark";
-    setTheme: (theme: SettingsSlice["theme"]) => void;
-}
-
 // The combined store type
-export type AppStore = FilterSlice & SettingsSlice;
+export type AppStore = FilterSlice;
 
 // Helper type for creating slices
 export type AppSliceCreator<T> = StateCreator<AppStore, [], [], T>;

@@ -40,3 +40,9 @@ export function formatUrlForDisplay(url) {
         .replace(/^https?:\/\//i, "")
         .replace(/\/+$/, "");
 }
+
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+export const capitalize = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1) : text);

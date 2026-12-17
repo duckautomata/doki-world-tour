@@ -2,13 +2,16 @@
 import { createBrowserRouter, useOutletContext } from "react-router-dom";
 import App from "./App";
 import Home from "./pages/Home";
-import Animate from "./pages/Animate";
-import View from "./pages/View";
-import AddEvent from "./pages/AddEvent";
-import EditEvent from "./pages/EditEvent";
-import Suggestion from "./pages/Suggestion";
-import SuggestionStatus from "./pages/SuggestionStatus";
 import RouteErrorBoundary from "./components/RouteErrorBoundary";
+import { lazyPage } from "./utils/lazyPage";
+
+// Only the map is in the first download. The other pages load when they're visited.
+const Animate = lazyPage(() => import("./pages/Animate"));
+const View = lazyPage(() => import("./pages/View"));
+const AddEvent = lazyPage(() => import("./pages/AddEvent"));
+const EditEvent = lazyPage(() => import("./pages/EditEvent"));
+const Suggestion = lazyPage(() => import("./pages/Suggestion"));
+const SuggestionStatus = lazyPage(() => import("./pages/SuggestionStatus"));
 
 const HomeRoute = () => {
     const { data } = useOutletContext();

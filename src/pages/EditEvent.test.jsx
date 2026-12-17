@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import EditEvent from "./EditEvent";
@@ -90,22 +90,22 @@ const renderForm = async () => {
             </Routes>
         </MemoryRouter>,
     );
-    await waitFor(() => expect(screen.getByText(/Suggest a Correction/i)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Suggest a Change to Dokomi 2026")).toBeInTheDocument());
 };
 
 const submit = async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Submit Correction" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit Edit" }));
     fireEvent.click(screen.getByRole("button", { name: "Submit" })); // confirm modal
     await waitFor(() => expect(submitSuggestion).toHaveBeenCalledTimes(1));
     return submitSuggestion.mock.calls[0][0];
 };
 
-describe("EditEvent media", () => {
+describe("EditEvent", () => {
     it("lists the event's current media and starts with nothing to submit", async () => {
         await renderForm();
         expect(screen.getByLabelText("Link for Panel VOD")).toHaveValue("https://www.youtube.com/watch?v=abc");
         expect(screen.getByLabelText("Credit for Booth photo")).toHaveValue("@someartist");
-        expect(screen.getByRole("button", { name: "Submit Correction" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Submit Edit" })).toBeDisabled();
     });
 
     it("sends only the media rows whose details changed", async () => {
@@ -134,7 +134,7 @@ describe("EditEvent media", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Undo deletion of Panel VOD" }));
         expect(screen.queryByText("Will request deletion")).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Submit Correction" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Submit Edit" })).toBeDisabled();
 
         fireEvent.click(screen.getByRole("button", { name: "Mark Panel VOD for deletion" }));
         const call = await submit();
@@ -150,7 +150,7 @@ describe("EditEvent media", () => {
 
     it("adds a new media link", async () => {
         await renderForm();
-        fireEvent.click(screen.getByRole("button", { name: "+ Add a link" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
         fireEvent.change(screen.getByLabelText("Link for media"), {
             target: { value: "https://www.twitch.tv/videos/1" },
         });
@@ -167,15 +167,61 @@ describe("EditEvent media", () => {
 
     it("blocks submission while a new link is missing its platform", async () => {
         await renderForm();
-        fireEvent.click(screen.getByRole("button", { name: "+ Add a link" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
         fireEvent.change(screen.getByLabelText("Link for media"), { target: { value: "https://example.com/post" } });
 
         expect(screen.getByText(/Every link needs a URL and a platform/)).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Submit Correction" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Submit Edit" })).toBeDisabled();
 
         fireEvent.change(screen.getByLabelText("Platform for https://example.com/post"), {
             target: { value: "Facebook" },
         });
-        expect(screen.getByRole("button", { name: "Submit Correction" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Submit Edit" })).toBeEnabled();
+    });
+
+    it("sends only the event's changed fields", async () => {
+        await renderForm();
+        fireEvent.change(screen.getByLabelText(/^Venue/), { target: { value: "Messe Düsseldorf" } });
+        fireEvent.change(screen.getByLabelText(/^Date/), { target: { value: "2026-05-31" } });
+        fireEvent.change(screen.getByLabelText(/^Latitude/), { target: { value: "51.26" } });
+        fireEvent.click(screen.getByRole("checkbox", { name: "Meet & Greet" }));
+
+        const call = await submit();
+        expect(call.kind).toBe("edit");
+        expect(call.payload).toEqual({
+            target_id: "2026-dokomi",
+            changes: {
+                place: "Messe Düsseldorf",
+                date: "5/31/2026",
+                latitude: "51.26",
+                event_type: ["Convention", "Meet & Greet"],
+            },
+            image_action: "keep",
+            notes: "",
+        });
+    });
+
+    it("blocks submission while a coordinate is out of range", async () => {
+        await renderForm();
+        fireEvent.change(screen.getByLabelText(/^City/), { target: { value: "Cologne" } });
+        expect(screen.getByRole("button", { name: "Submit Edit" })).toBeEnabled();
+        fireEvent.change(screen.getByLabelText(/^Longitude/), { target: { value: "181" } });
+        expect(screen.getByRole("button", { name: "Submit Edit" })).toBeDisabled();
+    });
+
+    it("sends a removal request with its reason", async () => {
+        await renderForm();
+        fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+        expect(screen.getByRole("button", { name: "Request Removal" })).toBeDisabled();
+
+        fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: "It was cancelled" } });
+        fireEvent.click(screen.getByRole("button", { name: "Request Removal" }));
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Request Removal" }));
+
+        await waitFor(() => expect(submitSuggestion).toHaveBeenCalledTimes(1));
+        expect(submitSuggestion.mock.calls[0][0]).toMatchObject({
+            kind: "delete",
+            payload: { target_id: "2026-dokomi", reason: "It was cancelled" },
+        });
     });
 });

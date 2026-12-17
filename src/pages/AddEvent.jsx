@@ -1,16 +1,31 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import TurnstileWidget from "../components/TurnstileWidget";
-import ImageDropZone from "../components/ImageDropZone";
-import MediaList from "../components/MediaList";
-import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Divider from "@mui/material/Divider";
+import IconButton from "@mui/material/IconButton";
+import Stack from "@mui/material/Stack";
+import Typography from "@mui/material/Typography";
+import Close from "@mui/icons-material/Close";
 import ConfirmSubmitModal from "../components/ConfirmSubmitModal";
+import EventFields from "../components/EventFields";
+import { HeadingImageInput, NewMediaInput } from "../components/EventUploads";
+import Page, { Loading } from "../components/Page";
+import SuggestionSent from "../components/SuggestionSent";
+import TextInput from "../components/TextInput";
+import Thumb from "../components/Thumb";
+import TurnstileWidget from "../components/TurnstileWidget";
+import UnsavedChangesGuard from "../components/UnsavedChangesGuard";
 import { fetchPublicConfig, uploadImage, submitSuggestion, validateImageFile } from "../utils/contentApi";
 import { saveSuggestionId } from "../utils/suggestionIds";
-import { isoToCsvDate, EVENT_TYPES } from "../utils/dataLoader";
+import { formatEventDate, isoToCsvDate, parseEventDate, EVENT_TYPES } from "../utils/dataLoader";
 import { emptyLinkDraft, isMediaComplete, mediaToPayload, uploadToDraft } from "../utils/mediaDrafts";
 import { LOG_ERROR } from "../utils/debug";
-import "./SuggestionForms.css";
+
+const BACK = { to: "/", label: "Back to Map" };
+
+/** A date field's YYYY-MM-DD value the way dates read on the rest of the site. */
+const formatIsoDate = (iso) => formatEventDate(parseEventDate(isoToCsvDate(iso)));
 
 export default function AddEvent() {
     const [cfg, setCfg] = useState(null);
@@ -306,7 +321,7 @@ export default function AddEvent() {
                         : `Add ${entries.length} events: ${names.join(", ")}`,
             });
             saveSuggestionId(result.id);
-            setSuccess({ ...result, count: entries.length });
+            setSuccess(result);
         } catch (err) {
             LOG_ERROR("Submit failed", err);
             setError(`Submission failed: ${err.message}`);
@@ -318,73 +333,25 @@ export default function AddEvent() {
 
     if (cfgError) {
         return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Map
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <div className="suggestion-status error">Failed to load suggestion config: {cfgError}</div>
-                </div>
-            </div>
+            <Page back={BACK}>
+                <Alert severity="error">Failed to load suggestion config: {cfgError}</Alert>
+            </Page>
         );
     }
 
-    if (!cfg) {
-        return (
-            <div className="suggestion-page">
-                <div className="suggestion-loading">Loading suggestion form…</div>
-            </div>
-        );
-    }
+    if (!cfg) return <Loading>Loading suggestion form…</Loading>;
 
-    if (success) {
-        return (
-            <div className="suggestion-page">
-                <Link to="/" className="suggestion-back">
-                    <span className="back-arrow">←</span> Back to Map
-                </Link>
-                <div className="suggestion-card glass-panel">
-                    <h1 className="suggestion-title">Thanks!</h1>
-                    <p className="suggestion-subtitle">
-                        {success.count > 1
-                            ? `Your ${success.count} event suggestions have been submitted for review as one batch.`
-                            : "Your event suggestion has been submitted for review."}{" "}
-                        Reference ID: <code>{success.id}</code> (saved on this device, you can track it under My
-                        Suggestions).
-                    </p>
-                    <div className="suggestion-actions">
-                        <Link to="/my-suggestions" className="suggestion-submit-btn" style={{ textDecoration: "none" }}>
-                            View Status
-                        </Link>
-                        <Link to="/" className="suggestion-secondary-btn" style={{ textDecoration: "none" }}>
-                            Back to Map
-                        </Link>
-                    </div>
-                </div>
-            </div>
-        );
-    }
+    if (success) return <SuggestionSent id={success.id} back={BACK} />;
 
-    const maxMb = (cfg.max_image_bytes / (1024 * 1024)).toFixed(0);
-    // An older server reports a single cap; a newer one gives video its own, larger one.
-    const maxVideoMb = ((cfg.max_video_bytes ?? cfg.max_image_bytes) / (1024 * 1024)).toFixed(0);
-    const sizeHint =
-        maxVideoMb === maxMb ? `up to ${maxMb} MB` : `images up to ${maxMb} MB · videos up to ${maxVideoMb} MB`;
-    const acceptList = (cfg.supported_formats ?? []).map((f) => `.${f}`).join(",");
-
-    // Each dropzone reports on its own files: what is uploading right now,
-    // what is still queued behind it, and whether Turnstile is holding
-    // everything up.
-    const overlayFor = (target) => {
-        const pending = uploadQueue.filter((job) => job.target === target).length;
-        if (pending === 0) return null;
-        if (turnstileToken === null) return "Waiting for verification…";
-        if (uploadQueue[0]?.target !== target) return `Queued… (${pending})`;
-        return pending > 1 ? `Uploading… (${pending} left)` : "Uploading…";
-    };
+    const headingPreview = localPreviewUrl ?? uploadedImage?.urls?.preview;
+    const uploadProps = { cfg, uploadQueue, isVerified: turnstileToken !== null, busy };
 
     return (
-        <div className="suggestion-page">
+        <Page
+            back={BACK}
+            title="Suggest a New Event"
+            description="A convention, concert, or other event Doki visited or is about to. An admin checks it before it's added to the map."
+        >
             <UnsavedChangesGuard when={isDirty} />
             <ConfirmSubmitModal
                 open={confirmOpen}
@@ -406,323 +373,151 @@ export default function AddEvent() {
                 onConfirm={performSubmit}
                 onCancel={() => setConfirmOpen(false)}
             />
-            <Link to="/" className="suggestion-back">
-                <span className="back-arrow">←</span> Back to Map
-            </Link>
-            <div className="suggestion-card glass-panel">
-                <h1 className="suggestion-title">Suggest a New Event</h1>
-                <p className="suggestion-subtitle">
-                    Know a convention, concert, or other event Doki visited (or is about to) that&apos;s missing from
-                    the map? Submit it here and an admin will review it before it&apos;s added. Adding several? Use{" "}
-                    <strong>Add to list</strong> after each one and send them all in a single submission.
-                </p>
 
-                <form className="suggestion-form" onSubmit={handleSubmit}>
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-name">
-                            Event Name <span className="suggestion-field-required">*</span>
-                        </label>
-                        <input
-                            id="add-name"
-                            className="suggestion-input"
-                            type="text"
-                            value={name}
-                            onChange={(e) => setName(e.target.value)}
-                            required={batch.length === 0}
-                            maxLength={200}
-                        />
-                    </div>
+            <Stack component="form" spacing={3} onSubmit={handleSubmit}>
+                <EventFields
+                    idPrefix="add"
+                    fields={{
+                        name: [name, setName],
+                        date: [date, setDate],
+                        place: [place, setPlace],
+                        city: [city, setCity],
+                        country: [country, setCountry],
+                    }}
+                    types={types}
+                    onToggleType={toggleType}
+                    // With events in the list, the form can stay empty.
+                    canBeEmpty={batch.length > 0}
+                    disabled={!!busy}
+                />
 
-                    <div className="suggestion-field">
-                        <span className="suggestion-field-label">
-                            Event Type <span className="suggestion-field-required">*</span>{" "}
-                            <span className="suggestion-field-hint">(pick all that apply)</span>
-                        </span>
-                        <div className="suggestion-checkbox-group">
-                            {EVENT_TYPES.map((type) => (
-                                <label key={type} className="suggestion-checkbox-label">
-                                    <input
-                                        type="checkbox"
-                                        checked={types.includes(type)}
-                                        onChange={() => toggleType(type)}
-                                        disabled={!!busy}
+                <HeadingImageInput
+                    {...uploadProps}
+                    idPrefix="add"
+                    previewSrc={headingPreview}
+                    placeholder="Drop an image, or click to browse"
+                    onSelect={(file) => queueUpload(file, "heading")}
+                    onClear={handleClearImage}
+                    source={headingPreview ? [imageSource, setImageSource] : undefined}
+                />
+
+                <NewMediaInput
+                    {...uploadProps}
+                    title="VODs, Clips, Photos & Videos"
+                    items={media}
+                    onChange={handleMediaChange}
+                    onRemove={handleMediaRemove}
+                    onAddLink={() => setMedia((prev) => [...prev, emptyLinkDraft()])}
+                    onSelect={(file) => queueUpload(file, "media")}
+                    isIncomplete={mediaIncomplete}
+                />
+
+                <div>
+                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+                        <Button variant="outlined" onClick={handleAddToList} disabled={!canAddToList}>
+                            Add to list
+                        </Button>
+                        {!currentEmpty && (
+                            <Button onClick={clearEntryFields} disabled={!!busy}>
+                                Clear entry
+                            </Button>
+                        )}
+                    </Box>
+                    {batch.length === 0 && (
+                        <Typography variant="body2" sx={{ color: "text.secondary", mt: 1 }}>
+                            To suggest several events, add each one to the list, then submit them together.
+                        </Typography>
+                    )}
+                </div>
+
+                {batch.length > 0 && (
+                    <div>
+                        <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 500, mb: 1 }}>
+                            Events in the list ({batch.length})
+                        </Typography>
+                        <Stack spacing={1.5} divider={<Divider flexItem />}>
+                            {batch.map((entry, index) => (
+                                <Box
+                                    key={`${entry.name}-${entry.dateIso}-${index}`}
+                                    sx={{ display: "flex", alignItems: "center", gap: 1.5 }}
+                                >
+                                    <Thumb
+                                        src={entry.uploadedImage?.urls?.preview}
+                                        name={entry.name}
+                                        alt=""
+                                        sx={{ width: 88, flexShrink: 0, fontSize: "1.25rem" }}
                                     />
-                                    {type}
-                                </label>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-date">
-                            Date <span className="suggestion-field-required">*</span>{" "}
-                            <span className="suggestion-field-hint">(the day Doki appeared)</span>
-                        </label>
-                        <input
-                            id="add-date"
-                            className="suggestion-input"
-                            type="date"
-                            value={date}
-                            onChange={(e) => setDate(e.target.value)}
-                            required={batch.length === 0}
-                        />
-                    </div>
-
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-place">
-                            Venue{" "}
-                            <span className="suggestion-field-hint">
-                                (e.g. Los Angeles Convention Center. Used to place the event on the map)
-                            </span>
-                        </label>
-                        <input
-                            id="add-place"
-                            className="suggestion-input"
-                            type="text"
-                            value={place}
-                            onChange={(e) => setPlace(e.target.value)}
-                            maxLength={200}
-                        />
-                    </div>
-
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-city">
-                            City <span className="suggestion-field-required">*</span>
-                        </label>
-                        <input
-                            id="add-city"
-                            className="suggestion-input"
-                            type="text"
-                            value={city}
-                            onChange={(e) => setCity(e.target.value)}
-                            required={batch.length === 0}
-                            maxLength={100}
-                        />
-                    </div>
-
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-country">
-                            Country <span className="suggestion-field-required">*</span>
-                        </label>
-                        <input
-                            id="add-country"
-                            className="suggestion-input"
-                            type="text"
-                            value={country}
-                            onChange={(e) => setCountry(e.target.value)}
-                            required={batch.length === 0}
-                            maxLength={100}
-                        />
-                    </div>
-
-                    <div className="suggestion-field">
-                        <label className="suggestion-field-label" htmlFor="add-notes">
-                            Notes{" "}
-                            <span className="suggestion-field-hint">
-                                (anything else for the reviewer, applies to the whole submission)
-                            </span>
-                        </label>
-                        <textarea
-                            id="add-notes"
-                            className="suggestion-textarea"
-                            value={notes}
-                            onChange={(e) => setNotes(e.target.value)}
-                            maxLength={2000}
-                        />
-                    </div>
-
-                    <div className="suggestion-field">
-                        <span className="suggestion-field-label">
-                            Heading Image{" "}
-                            <span className="suggestion-field-hint">
-                                (optional · {sizeHint} · {(cfg.supported_formats ?? []).join(", ")})
-                            </span>
-                        </span>
-                        <ImageDropZone
-                            accept={acceptList}
-                            onSelect={(file) => queueUpload(file, "heading")}
-                            previewSrc={localPreviewUrl ?? uploadedImage?.urls?.preview}
-                            overlay={overlayFor("heading")}
-                            onClear={handleClearImage}
-                            clearable={(pendingHeadingFile !== null || uploadedImage !== null) && !busy}
-                            placeholder="Drop an image, or click to browse"
-                            hint="Shown as the event's heading image"
-                            disabled={busy === "submitting"}
-                        />
-                        {(pendingHeadingFile !== null || uploadedImage !== null) && (
-                            <div className="suggestion-image-source-field">
-                                <label className="suggestion-field-label" htmlFor="add-image-source">
-                                    Image Source{" "}
-                                    <span className="suggestion-field-hint">(link or credit for the image)</span>
-                                </label>
-                                <input
-                                    id="add-image-source"
-                                    className="suggestion-input"
-                                    type="text"
-                                    value={imageSource}
-                                    onChange={(e) => setImageSource(e.target.value)}
-                                    placeholder="https://x.com/… or @artist"
-                                    maxLength={500}
-                                />
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="suggestion-field">
-                        <span className="suggestion-field-label">
-                            Media{" "}
-                            <span className="suggestion-field-hint">
-                                (optional · VODs, clips, photos and videos shown on the event page)
-                            </span>
-                        </span>
-                        <MediaList
-                            items={media}
-                            onChange={handleMediaChange}
-                            onRemove={handleMediaRemove}
-                            disabled={!!busy}
-                        />
-                        <div className="suggestion-image-add-block">
-                            <div className="suggestion-media-add-actions">
-                                <button
-                                    type="button"
-                                    className="suggestion-media-add-link"
-                                    onClick={() => setMedia((prev) => [...prev, emptyLinkDraft()])}
-                                    disabled={!!busy}
-                                >
-                                    + Add a link
-                                </button>
-                                <span className="suggestion-field-hint">
-                                    or upload files below ({sizeHint} · {(cfg.supported_formats ?? []).join(", ")})
-                                </span>
-                            </div>
-                            <div className="suggestion-image-add-dropzone">
-                                <ImageDropZone
-                                    accept={acceptList}
-                                    multiple
-                                    onSelect={(file) => queueUpload(file, "media")}
-                                    previewSrc={null}
-                                    overlay={overlayFor("media")}
-                                    placeholder="Drop photos or videos, or click to browse"
-                                    hint="Set the description & credit on each row after upload"
-                                    disabled={busy === "submitting"}
-                                />
-                            </div>
-                        </div>
-                        {mediaIncomplete && (
-                            <div className="suggestion-status info">
-                                Every link needs a URL and a platform before this event can be submitted.
-                            </div>
-                        )}
-                    </div>
-
-                    <div className="suggestion-batch-section">
-                        <div className="suggestion-batch-actions">
-                            <button
-                                type="button"
-                                className="suggestion-secondary-btn"
-                                onClick={handleAddToList}
-                                disabled={!canAddToList}
-                            >
-                                {batch.length === 0 ? "+ Add to list (submit several at once)" : "+ Add another"}
-                            </button>
-                            {!currentEmpty && (
-                                <button
-                                    type="button"
-                                    className="suggestion-batch-clear"
-                                    onClick={clearEntryFields}
-                                    disabled={!!busy}
-                                >
-                                    Clear entry
-                                </button>
-                            )}
-                        </div>
-
-                        {batch.length > 0 && (
-                            <div className="suggestion-batch-list">
-                                <span className="suggestion-field-label">
-                                    Queued events ({batch.length})
-                                    <span className="suggestion-field-hint">sent together as one submission</span>
-                                </span>
-                                {batch.map((entry, index) => (
-                                    <div
-                                        key={`${entry.name}-${entry.dateIso}-${index}`}
-                                        className="suggestion-batch-row"
+                                    <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+                                        <Typography sx={{ lineHeight: 1.3 }}>{entry.name}</Typography>
+                                        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                                            {formatIsoDate(entry.dateIso)}, {entry.city}, {entry.country}
+                                        </Typography>
+                                    </Box>
+                                    <Button
+                                        size="small"
+                                        onClick={() => handleEditEntry(index)}
+                                        disabled={!!busy}
+                                        aria-label={`Edit ${entry.name}`}
                                     >
-                                        {entry.uploadedImage?.urls?.preview ? (
-                                            <img
-                                                className="suggestion-batch-row-thumb"
-                                                src={entry.uploadedImage.urls.preview}
-                                                alt=""
-                                            />
-                                        ) : (
-                                            <div className="suggestion-batch-row-thumb suggestion-batch-row-placeholder">
-                                                {entry.name.charAt(0)}
-                                            </div>
-                                        )}
-                                        <div className="suggestion-batch-row-info">
-                                            <span className="suggestion-batch-row-name">{entry.name}</span>
-                                            <span className="suggestion-batch-row-meta">
-                                                {entry.types.join(", ")} · {entry.dateIso} · {entry.city},{" "}
-                                                {entry.country}
-                                                {entry.media.length > 0 && ` · ${entry.media.length} media`}
-                                            </span>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            className="suggestion-batch-row-edit"
-                                            onClick={() => handleEditEntry(index)}
-                                            disabled={!!busy}
-                                            aria-label={`Edit ${entry.name}`}
-                                        >
-                                            Edit
-                                        </button>
-                                        <button
-                                            type="button"
-                                            className="suggestion-batch-row-remove"
-                                            onClick={() => handleRemoveEntry(index)}
-                                            disabled={!!busy}
-                                            aria-label={`Remove ${entry.name}`}
-                                        >
-                                            ×
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
+                                        Edit
+                                    </Button>
+                                    <IconButton
+                                        size="small"
+                                        onClick={() => handleRemoveEntry(index)}
+                                        disabled={!!busy}
+                                        aria-label={`Remove ${entry.name}`}
+                                    >
+                                        <Close fontSize="small" />
+                                    </IconButton>
+                                </Box>
+                            ))}
+                        </Stack>
                     </div>
+                )}
 
-                    {turnstileEnabled && (
-                        <div className="suggestion-turnstile-block">
-                            <span className="suggestion-field-hint">Human verification:</span>
-                            <TurnstileWidget
-                                enabled={turnstileEnabled}
-                                siteKey={cfg.turnstile_site_key}
-                                onToken={setTurnstileToken}
-                                resetRef={turnstileResetRef}
-                            />
-                        </div>
-                    )}
+                <TextInput
+                    id="add-notes"
+                    label="Notes for the reviewer"
+                    multiline
+                    minRows={3}
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    inputProps={{ maxLength: 2000 }}
+                />
 
-                    {error && <div className="suggestion-status error">{error}</div>}
+                {turnstileEnabled && (
+                    <TurnstileWidget
+                        siteKey={cfg.turnstile_site_key}
+                        onToken={setTurnstileToken}
+                        resetRef={turnstileResetRef}
+                    />
+                )}
 
-                    {batch.length > 0 && !currentEmpty && !currentValid && (
-                        <div className="suggestion-status info">
-                            The entry you&apos;re working on is incomplete. Finish it, add it to the list, or clear it
-                            before submitting.
-                        </div>
-                    )}
+                {error && <Alert severity="error">{error}</Alert>}
 
-                    <div className="suggestion-actions">
-                        <button type="submit" className="suggestion-submit-btn" disabled={!canSubmit}>
-                            {busy === "submitting"
-                                ? "Submitting…"
-                                : totalCount > 1
-                                  ? `Submit ${totalCount} Events`
-                                  : "Submit Suggestion"}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+                {batch.length > 0 && !currentEmpty && !currentValid && (
+                    <Alert severity="info">
+                        The entry you&apos;re working on is incomplete. Finish it or clear it before submitting.
+                    </Alert>
+                )}
+
+                <Box>
+                    <Button
+                        type="submit"
+                        variant="contained"
+                        size="large"
+                        loading={busy === "submitting"}
+                        loadingPosition="start"
+                        disabled={!canSubmit}
+                    >
+                        {busy === "submitting"
+                            ? "Submitting…"
+                            : totalCount > 1
+                              ? `Submit ${totalCount} Events`
+                              : "Submit Suggestion"}
+                    </Button>
+                </Box>
+            </Stack>
+        </Page>
     );
 }

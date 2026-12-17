@@ -1,79 +1,91 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { useAppStore } from "../store/store";
-import { formatEventDate, headingMediaItem } from "../utils/dataLoader";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import MuiLink from "@mui/material/Link";
+import Typography from "@mui/material/Typography";
+import { styled } from "@mui/material/styles";
+import ArrowBack from "@mui/icons-material/ArrowBack";
+import EditOutlined from "@mui/icons-material/EditOutlined";
+import DetailsTable from "../components/DetailsTable";
 import ImageModal from "../components/ImageModal";
-import { isUrl } from "../utils/textUtils";
+import Page from "../components/Page";
+import Thumb from "../components/Thumb";
+import { imageButton } from "../theme";
+import { useAppStore } from "../store/store";
+import { formatEventDate, headingMediaItem, PLATFORMS } from "../utils/dataLoader";
+import { formatUrlForDisplay, isUrl, toHref } from "../utils/textUtils";
 import notFoundImage from "../assets/404.png";
-import "./View.css";
 
 /**
  * @typedef {import("../store/types").EventData} EventData
  * @typedef {import("../store/types").MediaItem} MediaItem
  */
 
-/**
- * Keys the platform pill to its brand colour in View.css. A platform the
- * stylesheet does not know about falls through to the default accent pill.
- *
- * @param {string} platform
- * @returns {string}
- */
-const platformClass = (platform) => (platform ? `platform-${platform.toLowerCase().replace(/[^a-z0-9]+/g, "-")}` : "");
+const ImageButton = styled("button")(imageButton);
 
 /**
- * How a credit reads on the card. The card is itself a link, so a credit that
- * is a URL cannot be another one; it is shown stripped of its scheme instead,
- * which is also what makes it recognisable at a glance.
+ * Who to credit for a link. A credit that is a URL stays plain text, without its scheme, because the whole
+ * row is already a link.
  *
  * @param {string} credit
  * @returns {string}
  */
-const creditLabel = (credit) =>
-    `by ${isUrl(credit) ? credit.replace(/^(?:https?:\/\/)?(?:www\.)?/, "").replace(/\/$/, "") : credit}`;
+const creditLabel = (credit) => `by ${isUrl(credit) ? formatUrlForDisplay(credit).replace(/^www\./, "") : credit}`;
 
 /**
- * Renders one media link as a card. The source is only made clickable when it
- * really is a URL, so a stray note in the column never becomes a dead link.
+ * One media link. Only clickable when the source really is a URL, so a stray
+ * note in the column never becomes a dead link.
  *
  * @param {Object} props
  * @param {MediaItem} props.item
  */
-function MediaLinkCard({ item }) {
-    const href = item.source.startsWith("www.") ? `https://${item.source}` : item.source;
+function MediaLink({ item }) {
     const credit = item.credit?.trim();
-    const body = (
-        <>
-            <span className={`media-link-platform ${platformClass(item.platform)}`}>{item.platform || "Link"}</span>
-            <span className="media-link-body">
-                {item.description && <span className="media-link-description">{item.description}</span>}
-                <span className="media-link-source">{item.source}</span>
-            </span>
-            {credit && (
-                <span className="media-link-credit" title={credit}>
-                    {creditLabel(credit)}
-                </span>
-            )}
-        </>
-    );
-
-    if (!isUrl(item.source)) {
-        return <div className="media-link glass-panel">{body}</div>;
-    }
+    const isLink = isUrl(item.source);
+    const linkProps = isLink ? { component: "a", href: toHref(item.source), target: "_blank", rel: "noreferrer" } : {};
 
     return (
-        <a className="media-link glass-panel" href={href} target="_blank" rel="noreferrer">
-            {body}
-            <span className="media-link-arrow" aria-hidden="true">
-                ↗
-            </span>
-        </a>
+        <Box
+            {...linkProps}
+            sx={{
+                display: "grid",
+                gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "88px minmax(0, 1fr)" },
+                columnGap: 2,
+                py: 1.5,
+                color: "text.primary",
+                textDecoration: "none",
+                overflowWrap: "anywhere",
+                "&:hover .media-title": { textDecoration: isLink && "underline" },
+                "&:focus-visible": { outline: 2, outlineColor: "primary.main", outlineOffset: 2 },
+            }}
+        >
+            <Typography
+                variant="body2"
+                sx={{
+                    lineHeight: "24px",
+                    fontWeight: 500,
+                    color: PLATFORMS.includes(item.platform) ? `platform.${item.platform}` : "text.secondary",
+                }}
+            >
+                {item.platform || "Link"}
+            </Typography>
+            <div>
+                <Typography className="media-title">{item.description || formatUrlForDisplay(item.source)}</Typography>
+                {!isLink && item.description && <Typography variant="body2">{item.source}</Typography>}
+                {credit && (
+                    <Typography variant="body2" title={credit} sx={{ color: "text.secondary" }}>
+                        {creditLabel(credit)}
+                    </Typography>
+                )}
+            </div>
+        </Box>
     );
 }
 
 /**
- * The event detail page: everything the map list shows plus every piece of
- * media attached to the event, uploads first and then links.
+ * The event detail page: the event with its details, then every piece of
+ * media attached to it, uploads first and then links.
  *
  * @param {Object} props
  * @param {EventData[]} props.data
@@ -96,18 +108,19 @@ export default function View({ data }) {
 
     if (!event) {
         return (
-            <div className="view-page">
-                <Link to="/" className="view-back">
-                    <span className="back-arrow">←</span> Back to Map
-                </Link>
-                <div className="view-not-found glass-panel">
-                    <img src={notFoundImage} alt="Not found" className="not-found-image" />
-                    <h1>Event not found</h1>
-                    <p>
+            <Page
+                image={notFoundImage}
+                title="Event not found"
+                description={
+                    <>
                         No event was found with id <code>{event_id}</code>.
-                    </p>
-                </div>
-            </div>
+                    </>
+                }
+            >
+                <Button component={Link} to="/" variant="contained">
+                    Back to Map
+                </Button>
+            </Page>
         );
     }
 
@@ -119,132 +132,153 @@ export default function View({ data }) {
     };
 
     return (
-        <div className="view-page">
-            <Link to="/" className="view-back">
-                <span className="back-arrow">←</span> Back to Map
-            </Link>
+        <Box sx={{ maxWidth: 1080, mx: "auto" }}>
+            <Button
+                component={Link}
+                to="/"
+                size="small"
+                startIcon={<ArrowBack />}
+                sx={{ mb: 2, ml: -0.5, color: "text.secondary" }}
+            >
+                Back to Map
+            </Button>
 
-            <article className="view-hero glass-panel">
-                <div className="view-hero-media">
-                    {heading ? (
-                        <button
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) 380px" },
+                    columnGap: 7,
+                    rowGap: 4,
+                    alignItems: "start",
+                }}
+            >
+                <Box sx={{ textAlign: "center" }}>
+                    {heading && (
+                        <Box
+                            component="button"
                             type="button"
-                            className="view-hero-image-btn"
                             onClick={() => setSelectedIndex(0)}
                             aria-label={`View image for ${event.event_name}`}
+                            sx={{
+                                display: "block",
+                                maxWidth: "100%",
+                                mx: "auto",
+                                mb: 2.5,
+                                p: 0,
+                                border: 0,
+                                background: "none",
+                                cursor: "zoom-in",
+                                borderRadius: 1,
+                                "&:focus-visible": { outline: 2, outlineColor: "primary.main", outlineOffset: 2 },
+                            }}
                         >
-                            <img src={heading.urlWebp} alt={event.event_name} className="view-hero-image" />
-                        </button>
-                    ) : (
-                        <div className="view-hero-placeholder">
-                            <span>{event.event_name.charAt(0)}</span>
-                        </div>
+                            <Box
+                                component="img"
+                                src={heading.urlWebp}
+                                alt={event.event_name}
+                                sx={{ display: "block", maxWidth: "100%", maxHeight: 480, borderRadius: 1 }}
+                            />
+                        </Box>
                     )}
-                </div>
+                    <Typography variant="h3" component="h1" sx={{ overflowWrap: "anywhere" }}>
+                        {event.event_name}
+                    </Typography>
+                    <Button variant="contained" onClick={showOnMap} sx={{ mt: 2 }}>
+                        Show on map
+                    </Button>
+                </Box>
 
-                <div className="view-hero-content">
-                    <span className={`view-date-badge ${isUpcoming ? "upcoming" : "visited"}`}>
-                        {isUpcoming ? "Upcoming · " : ""}
-                        {formatEventDate(event.dateValue)}
-                    </span>
-                    <h1 className="view-title">{event.event_name}</h1>
-
-                    {event.eventTypes.length > 0 && (
-                        <div className="view-types">
-                            {event.eventTypes.map((type) => (
-                                <span key={type} className="view-type-chip">
-                                    {type}
-                                </span>
-                            ))}
-                        </div>
-                    )}
-
-                    <div className="view-meta">
-                        {event.place && (
-                            <div className="view-meta-item">
-                                <span className="view-meta-label">Venue</span>
-                                <span className="view-meta-value">{event.place}</span>
-                            </div>
-                        )}
-                        <div className="view-meta-item">
-                            <span className="view-meta-label">Location</span>
-                            <span className="view-meta-value">
-                                {event.city}, {event.country}
-                            </span>
-                        </div>
-                        <div className="view-meta-item">
-                            <span className="view-meta-label">Coordinates</span>
-                            <span className="view-meta-value">
-                                {event.latitude.toFixed(4)}, {event.longitude.toFixed(4)}
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="view-actions">
-                        <button type="button" className="view-action-btn" onClick={showOnMap}>
-                            Show on map
-                        </button>
-                        <Link className="view-action-btn" to={`/edit/${event.event_id}`}>
-                            ✎ Suggest edit
-                        </Link>
-                    </div>
-                </div>
-            </article>
+                <section aria-labelledby="event-details">
+                    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 1 }}>
+                        <Typography id="event-details" variant="h6" component="h2">
+                            Details
+                        </Typography>
+                        <Button
+                            component={Link}
+                            to={`/edit/${event.event_id}`}
+                            size="small"
+                            startIcon={<EditOutlined />}
+                        >
+                            Suggest Edit
+                        </Button>
+                    </Box>
+                    <DetailsTable
+                        rows={[
+                            ["Date", `${formatEventDate(event.dateValue)}${isUpcoming ? " (upcoming)" : ""}`],
+                            ["Type", event.eventTypes.join(", ")],
+                            ["Venue", event.place],
+                            ["Location", `${event.city}, ${event.country}`],
+                            ["Coordinates", `${event.latitude.toFixed(4)}, ${event.longitude.toFixed(4)}`],
+                        ]}
+                    />
+                </section>
+            </Box>
 
             {uploads.length > 0 && (
-                <section className="view-section">
-                    <h2 className="view-section-title">
-                        Photos &amp; Videos <span className="view-section-count">{uploads.length}</span>
-                    </h2>
-                    <div className="media-grid">
+                <Box component="section" sx={{ mt: 6 }}>
+                    <Typography variant="h5" component="h2" sx={{ mb: 2 }}>
+                        Photos &amp; Videos
+                    </Typography>
+                    <Box
+                        sx={{
+                            display: "grid",
+                            gridTemplateColumns: {
+                                xs: "repeat(2, minmax(0, 1fr))",
+                                sm: "repeat(auto-fill, minmax(240px, 1fr))",
+                            },
+                            gap: { xs: 1.5, sm: 2 },
+                        }}
+                    >
                         {uploads.map((item, index) => (
-                            <button
+                            <ImageButton
                                 type="button"
                                 key={item.index}
-                                className="media-tile glass-panel"
                                 // The heading image, when present, occupies index 0 of the modal list.
                                 onClick={() => setSelectedIndex(index + (heading ? 1 : 0))}
                                 aria-label={`View ${item.description || item.media_id}`}
                             >
-                                <img
+                                <Thumb
                                     src={item.urlWebp}
-                                    alt={item.description || ""}
-                                    className="media-tile-image"
-                                    loading="lazy"
+                                    name={item.description || item.media_id}
+                                    isVideo={item.media_ext === ".mp4"}
                                 />
-                                {item.media_ext === ".mp4" && <div className="video-indicator"></div>}
-                                {item.description && <span className="media-tile-caption">{item.description}</span>}
-                            </button>
+                                {item.description && (
+                                    <Typography variant="body2" sx={{ mt: 0.75, overflowWrap: "anywhere" }}>
+                                        {item.description}
+                                    </Typography>
+                                )}
+                            </ImageButton>
                         ))}
-                    </div>
-                </section>
+                    </Box>
+                </Box>
             )}
 
             {links.length > 0 && (
-                <section className="view-section">
-                    <h2 className="view-section-title">
-                        Links <span className="view-section-count">{links.length}</span>
-                    </h2>
-                    <div className="media-link-list">
+                <Box component="section" sx={{ mt: 6 }}>
+                    <Typography variant="h5" component="h2" sx={{ mb: 1 }}>
+                        Links
+                    </Typography>
+                    <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
                         {links.map((item) => (
-                            <MediaLinkCard key={item.index} item={item} />
+                            <Box
+                                component="li"
+                                key={item.index}
+                                sx={{ borderColor: "divider", "& + &": { borderTop: 1, borderColor: "divider" } }}
+                            >
+                                <MediaLink item={item} />
+                            </Box>
                         ))}
-                    </div>
-                </section>
+                    </Box>
+                </Box>
             )}
 
             {event.media.length === 0 && (
-                <section className="view-section">
-                    <div className="view-empty-media glass-panel">
-                        <p>No media has been added for this event yet.</p>
-                        <p>
-                            Got a VOD, a clip, or photos?{" "}
-                            <Link className="text-link" to={`/edit/${event.event_id}`}>
-                                Suggest them!
-                            </Link>
-                        </p>
-                    </div>
-                </section>
+                <Typography sx={{ mt: 6, color: "text.secondary" }}>
+                    No media has been added for this event yet. Got a VOD, a clip, or photos?{" "}
+                    <MuiLink component={Link} to={`/edit/${event.event_id}`}>
+                        Suggest them!
+                    </MuiLink>
+                </Typography>
             )}
 
             {selectedIndex !== null && (
@@ -255,6 +289,6 @@ export default function View({ data }) {
                     onNavigate={setSelectedIndex}
                 />
             )}
-        </div>
+        </Box>
     );
 }

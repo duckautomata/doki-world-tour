@@ -115,18 +115,18 @@ describe("AddEvent", () => {
         await renderForm();
         fillEntry(conA);
         fireEvent.click(screen.getByRole("button", { name: /Add to list/ }));
-        expect(screen.getByText("Queued events (1)", { exact: false })).toBeInTheDocument();
+        expect(screen.getByText("Events in the list (1)")).toBeInTheDocument();
         expect(screen.getByLabelText(/Event Name/)).toHaveValue(""); // form cleared
 
         fillEntry(conB);
-        fireEvent.click(screen.getByRole("button", { name: /Add another/ }));
-        expect(screen.getByText("Queued events (2)", { exact: false })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: /Add to list/ }));
+        expect(screen.getByText("Events in the list (2)")).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole("button", { name: "Submit 2 Events" }));
         fireEvent.click(screen.getByRole("button", { name: "Submit" })); // confirm modal
 
         await waitFor(() => expect(screen.getByText(/Thanks!/)).toBeInTheDocument());
-        expect(screen.getByText(/2 event suggestions have been submitted/)).toBeInTheDocument();
+        expect(screen.getByText("sug_test123")).toBeInTheDocument();
         const call = submitSuggestion.mock.calls[0][0];
         expect(call.payload.events).toHaveLength(2);
         expect(call.payload.events.map((e) => e.event_name)).toEqual(["Con A", "Con B"]);
@@ -154,7 +154,7 @@ describe("AddEvent", () => {
         fireEvent.click(screen.getByRole("button", { name: /Add to list/ }));
         fireEvent.change(screen.getByLabelText(/Event Name/), { target: { value: "Half-finished" } });
 
-        expect(screen.getByText(/incomplete. Finish it, add it to the list, or clear it/)).toBeInTheDocument();
+        expect(screen.getByText(/incomplete. Finish it or clear it/)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Submit Suggestion" })).toBeDisabled();
     });
 
@@ -163,14 +163,14 @@ describe("AddEvent", () => {
         fillEntry(conA);
         fireEvent.click(screen.getByRole("button", { name: /Add to list/ }));
         fireEvent.click(screen.getByRole("button", { name: "Remove Con A" }));
-        expect(screen.queryByText(/Queued events/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Events in the list/)).not.toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Submit Suggestion" })).toBeDisabled();
     });
 
     it("sends media links with the event and fills the platform from the URL", async () => {
         await renderForm();
         fillEntry(conA);
-        fireEvent.click(screen.getByRole("button", { name: "+ Add a link" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
         fireEvent.change(screen.getByLabelText("Description for media"), { target: { value: "Panel VOD" } });
         fireEvent.change(screen.getByLabelText("Link for Panel VOD"), {
             target: { value: "https://www.youtube.com/watch?v=abc" },
@@ -189,7 +189,7 @@ describe("AddEvent", () => {
     it("blocks submission while a media link is missing its URL", async () => {
         await renderForm();
         fillEntry(conA);
-        fireEvent.click(screen.getByRole("button", { name: "+ Add a link" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
 
         expect(screen.getByText(/Every link needs a URL and a platform/)).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Submit Suggestion" })).toBeDisabled();
@@ -202,7 +202,7 @@ describe("AddEvent", () => {
 
     it("drops a media row with its remove button", async () => {
         await renderForm();
-        fireEvent.click(screen.getByRole("button", { name: "+ Add a link" }));
+        fireEvent.click(screen.getByRole("button", { name: "Add a link" }));
         fireEvent.click(screen.getByRole("button", { name: "Remove media" }));
         expect(screen.queryByLabelText("Link for media")).not.toBeInTheDocument();
     });
@@ -213,7 +213,7 @@ describe("AddEvent", () => {
         fireEvent.click(screen.getByRole("button", { name: /Add to list/ }));
         fireEvent.click(screen.getByRole("button", { name: "Edit Con B" }));
 
-        expect(screen.queryByText(/Queued events/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Events in the list/)).not.toBeInTheDocument();
         expect(screen.getByLabelText(/Event Name/)).toHaveValue("Con B");
         expect(screen.getByLabelText(/^City/)).toHaveValue("Osaka");
         expect(screen.getByRole("checkbox", { name: "Concert" })).toBeChecked();

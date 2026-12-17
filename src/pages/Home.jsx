@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import MuiLink from "@mui/material/Link";
+import Typography from "@mui/material/Typography";
+import ExpandLess from "@mui/icons-material/ExpandLess";
+import ExpandMore from "@mui/icons-material/ExpandMore";
 import { useAppStore } from "../store/store";
 import { groupByCity, EVENT_TYPES } from "../utils/dataLoader";
 import WorldMap from "../components/WorldMap";
 import DateRangeSlider from "../components/DateRangeSlider";
 import CitySheet from "../components/CitySheet";
 import EventCard from "../components/EventCard";
-import "./Home.css";
+import SearchInput from "../components/SearchInput";
+import SelectInput from "../components/SelectInput";
 
 /**
  * @typedef {import("../store/types").EventData} EventData
@@ -78,124 +85,136 @@ export default function Home({ data }) {
     const hasActiveFilters =
         searchText.trim().length > 0 || dateRange !== null || filterCountry !== "" || filterEventType !== "";
 
+    const resetFilters = () => {
+        setSearchText("");
+        setDateRange(null);
+        setFilterCountry("");
+        setFilterEventType("");
+    };
+
     const showOnMap = (event) => {
         setSelectedCityKey(`${event.city}|${event.country}`);
         mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
 
     return (
-        <div className="home-page">
-            <section className="map-controls glass-panel">
-                <div className="map-filter-row">
-                    <div className="map-search">
-                        <input
-                            className="map-search-input"
-                            type="search"
-                            placeholder="Search events, venues, cities, countries…"
-                            value={searchText}
-                            onChange={(e) => setSearchText(e.target.value)}
-                            aria-label="Search events"
-                        />
-                        {searchText && (
-                            <button
-                                className="search-clear-button"
-                                onClick={() => setSearchText("")}
-                                aria-label="Clear search"
-                            >
-                                ✕
-                            </button>
-                        )}
-                    </div>
-                    <select
-                        className="map-select"
-                        value={filterEventType}
-                        onChange={(e) => setFilterEventType(e.target.value)}
-                        aria-label="Filter by event type"
-                    >
-                        <option value="">All types</option>
-                        {EVENT_TYPES.map((type) => (
-                            <option key={type} value={type}>
-                                {type}
-                            </option>
-                        ))}
-                    </select>
-                    <select
-                        className="map-select"
-                        value={filterCountry}
-                        onChange={(e) => setFilterCountry(e.target.value)}
-                        aria-label="Filter by country"
-                    >
-                        <option value="">All countries</option>
-                        {countries.map((country) => (
-                            <option key={country} value={country}>
-                                {country}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-                {minDate < maxDate && (
-                    <DateRangeSlider
-                        min={minDate}
-                        max={maxDate}
-                        value={[rangeStart, rangeEnd]}
-                        onChange={(range) => setDateRange(range[0] === minDate && range[1] === maxDate ? null : range)}
-                    />
-                )}
-                <div className="map-controls-footer">
-                    <span className="result-count">
-                        Showing {filtered.length} of {data.length} events
-                    </span>
-                    {hasActiveFilters && (
-                        <button
-                            className="reset-filters-btn"
-                            onClick={() => {
-                                setSearchText("");
-                                setDateRange(null);
-                                setFilterCountry("");
-                                setFilterEventType("");
-                            }}
-                        >
-                            Reset filters
-                        </button>
-                    )}
-                </div>
-            </section>
+        <>
+            <Box
+                sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "minmax(0, 1fr) 200px 200px" },
+                    gap: 2,
+                    mb: 2,
+                }}
+            >
+                <SearchInput
+                    placeholder="Search events, venues, cities..."
+                    value={searchText}
+                    onChange={setSearchText}
+                    sx={{ gridColumn: { xs: "1 / -1", md: "auto" } }}
+                />
+                <SelectInput
+                    id="filter-type"
+                    label="Event type"
+                    size="small"
+                    value={filterEventType}
+                    onChange={(e) => setFilterEventType(e.target.value)}
+                >
+                    <option value="">All types</option>
+                    {EVENT_TYPES.map((type) => (
+                        <option key={type} value={type}>
+                            {type}
+                        </option>
+                    ))}
+                </SelectInput>
+                <SelectInput
+                    id="filter-country"
+                    label="Country"
+                    size="small"
+                    value={filterCountry}
+                    onChange={(e) => setFilterCountry(e.target.value)}
+                >
+                    <option value="">All countries</option>
+                    {countries.map((country) => (
+                        <option key={country} value={country}>
+                            {country}
+                        </option>
+                    ))}
+                </SelectInput>
+            </Box>
 
-            <section className="map-section" ref={mapSectionRef}>
+            {minDate < maxDate && (
+                <DateRangeSlider
+                    min={minDate}
+                    max={maxDate}
+                    value={[rangeStart, rangeEnd]}
+                    onChange={(range) => setDateRange(range[0] === minDate && range[1] === maxDate ? null : range)}
+                />
+            )}
+
+            {/* As tall as the button, so the map doesn't move when it comes and goes. */}
+            <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 31, mb: 1 }}>
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                    Showing {filtered.length} of {data.length} events
+                </Typography>
+                {hasActiveFilters && (
+                    <Button size="small" onClick={resetFilters}>
+                        Reset filters
+                    </Button>
+                )}
+            </Box>
+
+            <Box
+                component="section"
+                ref={mapSectionRef}
+                sx={{
+                    position: "relative",
+                    height: { xs: "clamp(320px, 55vh, 520px)", sm: "clamp(340px, 62vh, 640px)" },
+                    overflow: "hidden",
+                    border: 1,
+                    borderColor: "divider",
+                    borderRadius: 1,
+                    // Below the sticky header when "Show on map" scrolls here.
+                    scrollMarginTop: 96,
+                }}
+            >
                 <WorldMap groups={groups} selectedKey={selectedCityKey} onSelect={setSelectedCityKey} />
                 {selectedGroup && <CitySheet group={selectedGroup} onClose={() => setSelectedCityKey(null)} />}
-            </section>
+            </Box>
 
-            <section className="event-list">
-                <button
-                    className="list-toggle-btn glass-panel"
+            <Box component="section" sx={{ mt: 3 }}>
+                <Button
+                    variant="outlined"
                     onClick={() => setShowList(!showList)}
                     aria-expanded={showList}
+                    endIcon={showList ? <ExpandLess /> : <ExpandMore />}
                 >
                     {showList ? "Hide event list" : `Show event list (${filtered.length})`}
-                    <span className="list-toggle-arrow" aria-hidden="true">
-                        {showList ? "▲" : "▼"}
-                    </span>
-                </button>
+                </Button>
                 {showList &&
                     (filtered.length === 0 ? (
-                        <div className="empty-state glass-panel">
-                            <p>No events match the current filters.</p>
-                            <p>
-                                Know one that&apos;s missing?{" "}
-                                <Link className="text-link" to="/add">
-                                    Suggest it!
-                                </Link>
-                            </p>
-                        </div>
+                        <Typography sx={{ mt: 3 }}>
+                            No events match the current filters. Know one that&apos;s missing?{" "}
+                            <MuiLink component={Link} to="/add">
+                                Suggest it!
+                            </MuiLink>
+                        </Typography>
                     ) : (
-                        <div className="event-grid">
+                        <Box
+                            sx={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(auto-fill, minmax(min(280px, 100%), 1fr))",
+                                columnGap: 3,
+                                rowGap: 4,
+                                mt: 3,
+                            }}
+                        >
                             {filtered.map((e) => (
                                 <EventCard key={e.event_id} event={e} onShowOnMap={() => showOnMap(e)} />
                             ))}
-                        </div>
+                        </Box>
                     ))}
-            </section>
-        </div>
+            </Box>
+        </>
     );
 }

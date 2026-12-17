@@ -1,8 +1,51 @@
 import { useRef } from "react";
+import Box from "@mui/material/Box";
+import Typography from "@mui/material/Typography";
+import { styled } from "@mui/material/styles";
 import { formatEventDate } from "../utils/dataLoader";
-import "./DateRangeSlider.css";
 
 const DAY = 86400000;
+
+const Track = styled("div")(({ theme }) => ({
+    position: "relative",
+    height: 4,
+    // Room for the handles, so they line up with what's above and below at both ends.
+    margin: "16px 11px",
+    borderRadius: 2,
+    backgroundColor: theme.palette.action.disabledBackground,
+    cursor: "pointer",
+    // Vertical page scroll must not hijack a horizontal handle drag.
+    touchAction: "none",
+    // A thin track is hard to hit, so presses just above and below it count too.
+    "&::before": { content: '""', position: "absolute", inset: "-12px 0" },
+}));
+
+const Fill = styled("div")(({ theme }) => ({
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    borderRadius: 2,
+    backgroundColor: theme.palette.primary.main,
+    pointerEvents: "none",
+}));
+
+const Handle = styled("button")(({ theme }) => ({
+    position: "absolute",
+    top: "50%",
+    transform: "translate(-50%, -50%)",
+    width: 22,
+    height: 22,
+    padding: 0,
+    border: `3px solid ${theme.palette.background.default}`,
+    borderRadius: "50%",
+    backgroundColor: theme.palette.primary.main,
+    cursor: "grab",
+    touchAction: "none",
+    // Larger than it looks, for fingers.
+    "&::before": { content: '""', position: "absolute", inset: -14, borderRadius: "50%" },
+    "&:active": { cursor: "grabbing" },
+    "&:focus-visible": { outline: `2px solid ${theme.palette.primary.main}`, outlineOffset: 1 },
+}));
 
 /**
  * A dual-handle date range slider. Handles are draggable (pointer events, so
@@ -90,9 +133,8 @@ export default function DateRangeSlider({ min, max, value, onChange }) {
     };
 
     const renderHandle = (which, ms, label) => (
-        <button
+        <Handle
             type="button"
-            className={`range-handle range-handle-${which}`}
             style={{ left: `${toPercent(ms)}%` }}
             role="slider"
             aria-label={label}
@@ -106,25 +148,21 @@ export default function DateRangeSlider({ min, max, value, onChange }) {
     );
 
     return (
-        <div className="date-range-slider">
-            <div className="range-labels">
-                <span className="range-label-title">Dates</span>
-                <span className="range-label-value">
+        <Box sx={{ width: "100%" }}>
+            <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2 }}>
+                <Typography variant="body2">Dates</Typography>
+                <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
                     {formatEventDate(start)} – {formatEventDate(end)}
-                </span>
-            </div>
-            <div className="range-track" ref={trackRef} onPointerDown={handleTrackPointerDown}>
-                <div
+                </Typography>
+            </Box>
+            <Track className="range-track" ref={trackRef} onPointerDown={handleTrackPointerDown}>
+                <Fill
                     className="range-fill"
                     style={{ left: `${toPercent(start)}%`, width: `${toPercent(end) - toPercent(start)}%` }}
                 />
                 {renderHandle("start", start, "Start date")}
                 {renderHandle("end", end, "End date")}
-            </div>
-            <div className="range-bounds">
-                <span>{formatEventDate(min)}</span>
-                <span>{formatEventDate(max)}</span>
-            </div>
-        </div>
+            </Track>
+        </Box>
     );
 }
